@@ -92,7 +92,29 @@
     return JSON.parse(JSON.stringify(window.BHAROSA_SEED));
   }
   let state = loadState();
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore quota */ } };
+  let lastRaw = null;
+  const save = () => {
+    try {
+      const raw = JSON.stringify(state);
+      localStorage.setItem(KEY, raw);
+      lastRaw = raw;
+    } catch (e) { /* ignore quota */ }
+  };
+  /* Re-read what this browser has saved. A tab can sit open while another tab
+     (or an earlier visit) saves a new account or booking, so the panel and the
+     lists must never render an older copy than the one on disk. */
+  function syncFromStorage() {
+    let raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) { return false; }
+    if (!raw || raw === lastRaw) return false;
+    try {
+      const s = JSON.parse(raw);
+      if (!s || s.version !== window.BHAROSA_SEED.version) return false;
+      state = s;
+      lastRaw = raw;
+      return true;
+    } catch (e) { return false; }
+  }
   const provider = (id) => state.providers.find((p) => p.id === id);
   const category = (id) => state.categories.find((c) => c.id === id);
   const reviewsFor = (pid) => state.reviews.filter((r) => r.providerId === pid).sort((a, b) => new Date(b.at) - new Date(a.at));
@@ -820,6 +842,11 @@
     const completedValue = all.filter((b) => b.status === 'completed').reduce((s, b) => s + b.amount, 0);
     const customers = state.users.filter((x) => x.role === 'customer');
     const providers = state.users.filter((x) => x.role === 'provider');
+    const profiles = state.providers.map((p) => ({
+      p,
+      acct: state.users.find((x) => x.providerId === p.id) || null,
+      jobs: (state.bookings || []).filter((b) => b.providerId === p.id)
+    }));
 
     const chips = [['', 'All bookings', counts.all]]
       .concat(Object.keys(STATUS).map((k) => [k, STATUS[k].label, counts[k]]))
@@ -839,6 +866,20 @@
         '</tr>';
     }).join('');
 
+    const profileRows = profiles.map(({ p, acct, jobs }) => {
+      const cat = category(p.category);
+      const live = jobs.filter((b) => b.status !== 'rejected' && b.status !== 'cancelled').length;
+      return '<tr>' +
+        '<td data-label="Provider"><a class="inline-link" href="#/provider/' + p.id + '">' + esc(p.name) + '</a>' +
+          '<div class="tiny muted">' + (p.reviewCount ? p.rating.toFixed(1) + ' stars · ' + p.reviewCount + ' reviews' : 'New profile, no reviews yet') + '</div></td>' +
+        '<td data-label="Trade">' + esc(cat ? cat.name : '-') + '</td>' +
+        '<td data-label="Area">' + esc((p.areas || []).join(', ')) + '</td>' +
+        '<td data-label="Account">' + (acct ? esc(acct.email) : '<span class="tiny muted">No account linked</span>') + '</td>' +
+        '<td data-label="Bookings">' + jobs.length + (jobs.length ? '<div class="tiny muted">' + live + ' live</div>' : '') + '</td>' +
+        '<td data-label="Checks">' + (p.verified && p.verified.id && p.verified.police ? 'ID + police done' : 'Pending') + '</td>' +
+        '</tr>';
+    }).join('');
+
     const userRows = state.users.map((x) => '<tr>' +
       '<td data-label="Name">' + esc(x.name) + '</td>' +
       '<td data-label="Email">' + esc(x.email) + '</td>' +
@@ -851,7 +892,7 @@
         '<div class="eyebrow">Admin panel</div>' +
         '<h1 style="font-size:clamp(1.65rem,3.3vw,2.3rem)">Every booking in one place</h1>' +
         '<p class="lead mt-1">A customer books, the provider accepts, and the row below changes with them. Signed in as ' + esc(u.name) + '.</p></div>' +
-        '<a class="btn btn-outline" href="#/admin">' + icon('refresh') + ' Refresh</a></div>' +
+        '<button class="btn btn-outline" id="admin-refresh">' + icon('refresh') + ' Refresh</button></div>' +
 
       '<div class="stat-row">' +
         '<div class="stat"><span class="stat-n">' + counts.all + '</span><span class="stat-l">Total bookings</span></div>' +
@@ -868,10 +909,21 @@
         '<tbody>' + (tableRows || '<tr><td colspan="7" class="tiny muted">' + (all.length ? 'No bookings with this status.' : 'No bookings yet. When a customer books a provider, the row appears here as pending.') + '</td></tr>') + '</tbody></table>' +
       '</div>' +
 
-      '<div class="grid-2 mt-4">' +
+      '<div class="card card-pad mt-4">' +
+        '<div class="row wrap" style="justify-content:space-between;align-items:baseline;gap:6px">' +
+          '<h3>Provider profiles</h3>' +
+          '<span class="tiny muted">' + profiles.length + (profiles.length === 1 ? ' profile' : ' profiles') + ' · everyone a customer can book right now</span>' +
+        '</div>' +
+        '<div class="table-wrap mt-2"><table class="table compact"><thead><tr><th>Provider</th><th>Trade</th><th>Area</th><th>Account</th><th>Bookings</th><th>Checks</th></tr></thead><tbody>' +
+          (profileRows || '<tr><td colspan="6" class="tiny muted">No provider profiles yet. Register one with the Provider role and it shows up here straight away.</td></tr>') +
+        '</tbody></table></div>' +
+        '<p class="tiny muted mt-2">This panel shows what this browser has saved. An account registered in another browser or on another phone cannot appear here.</p>' +
+      '</div>' +
+
+      '<div class="grid-2 mt-3">' +
         '<div class="card card-pad"><h3>Accounts</h3>' +
           '<p class="tiny muted mt-1">' + customers.length + (customers.length === 1 ? ' customer' : ' customers') + ', ' + providers.length + (providers.length === 1 ? ' provider account' : ' provider accounts') + ', 1 admin. Passwords are demo-only and never checked on a server.</p>' +
-          '<div class="table-wrap scroll-y mt-2"><table class="table compact"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Area</th></tr></thead><tbody>' + userRows + '</tbody></table></div>' +
+          '<div class="table-wrap mt-2"><table class="table compact"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Area</th></tr></thead><tbody>' + userRows + '</tbody></table></div>' +
         '</div>' +
         '<div class="card card-pad"><h3>How a booking moves</h3>' +
           '<ol class="steps mt-1">' +
@@ -917,6 +969,7 @@
   }
 
   function render() {
+    syncFromStorage();
     const { path, params } = parseHash();
     const r = route(path);
     main.innerHTML = r.view(params);
@@ -1037,6 +1090,13 @@
       logout();
       goTo('#/');
       toast('Logged out.', { icon: 'info' });
+      return;
+    }
+
+    if (e.target.closest('#admin-refresh')) {
+      syncFromStorage();
+      render();
+      toast('Showing what this browser has saved right now.', { icon: 'refresh' });
       return;
     }
 
@@ -1201,5 +1261,16 @@
   });
 
   window.addEventListener('hashchange', render);
+  /* Another tab saved something: pick it up and redraw. */
+  window.addEventListener('storage', (e) => {
+    if (!e.key || e.key === KEY) { if (syncFromStorage()) render(); }
+  });
+  /* Coming back to this tab or app after registering elsewhere in this browser. */
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && syncFromStorage()) render();
+  });
+  window.addEventListener('focus', () => {
+    if (syncFromStorage()) render();
+  });
   render();
 })();
