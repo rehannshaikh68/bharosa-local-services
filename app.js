@@ -110,7 +110,11 @@
     try {
       const s = JSON.parse(raw);
       if (!s || s.version !== window.BHAROSA_SEED.version) return false;
+      /* Another tab may be logged in as someone else. Take its data, but keep
+         this tab's own session so the panel does not flip roles under you. */
+      const mine = state.session;
       state = s;
+      if (mine) state.session = mine;
       lastRaw = raw;
       return true;
     } catch (e) { return false; }
