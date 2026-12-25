@@ -80,7 +80,7 @@
   const icon = (name) => '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (P[name] || P.info) + '</svg>';
 
   /* ---------------- store ---------------- */
-  const KEY = 'bharosa.demo.v5';
+  const KEY = 'bharosa.demo.v6';
   function loadState() {
     try {
       const raw = localStorage.getItem(KEY);
@@ -97,12 +97,97 @@
   const category = (id) => state.categories.find((c) => c.id === id);
   const reviewsFor = (pid) => state.reviews.filter((r) => r.providerId === pid).sort((a, b) => new Date(b.at) - new Date(a.at));
 
+  /* ---------------- accounts ---------------- */
+  const userById = (id) => (state.users || []).find((u) => u.id === id);
+  const currentUser = () => (state.session ? userById(state.session) : null);
+  const roleHome = (u) => !u ? '#/login' : u.role === 'admin' ? '#/admin' : u.role === 'provider' ? '#/dashboard' : '#/bookings';
+  const roleLabel = (u) => !u ? 'Log in' : u.role === 'admin' ? 'Admin panel' : u.role === 'provider' ? 'Provider desk' : 'My bookings';
+  const roleIcon = (u) => !u ? 'lock' : u.role === 'admin' ? 'shieldCheck' : u.role === 'provider' ? 'hammer' : 'file';
+  const STATUS = {
+    pending: { label: 'Pending', cls: 'pending' },
+    accepted: { label: 'Accepted', cls: 'accepted' },
+    completed: { label: 'Completed', cls: 'completed' },
+    rejected: { label: 'Declined', cls: 'rejected' },
+    cancelled: { label: 'Cancelled', cls: 'cancelled' }
+  };
+  const statusBadge = (s) => {
+    const m = STATUS[s] || { label: s, cls: 'open' };
+    return '<span class="badge badge-' + m.cls + '">' + esc(m.label) + '</span>';
+  };
+  const bookingsFor = (field, id) => (state.bookings || []).filter((b) => b[field] === id).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const emailOk = (v) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(v || ''));
+
+  function login(email, password) {
+    const u = state.users.find((x) => x.email.toLowerCase() === String(email || '').toLowerCase().trim());
+    if (!u || u.password !== password) return null;
+    state.session = u.id;
+    save();
+    return u;
+  }
+  function logout() {
+    state.session = null;
+    save();
+  }
+  function register(data) {
+    const email = String(data.email || '').toLowerCase().trim();
+    if (state.users.some((u) => u.email.toLowerCase() === email)) return { error: 'An account with this email already exists. Log in instead.' };
+    const id = 'u-' + Math.random().toString(36).slice(2, 8);
+    let providerId = null;
+    if (data.role === 'provider') {
+      providerId = 'p-' + Math.random().toString(36).slice(2, 8);
+      const cat = category(data.category) || state.categories[0];
+      const area = data.area || state.areas[0];
+      state.providers.push({
+        id: providerId, name: data.name, category: cat.id, areas: [area],
+        rate: 200, rateUnit: 'visit', rating: 0, reviewCount: 0, jobsDone: 0,
+        since: new Date().toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }),
+        color: '#0E5C4A', verified: { id: false, police: false, skill: false },
+        bio: data.name + ' is new on Bharosa and taking ' + cat.name.toLowerCase() + ' work in ' + area + '. ID and police checks are pending.',
+        skills: [cat.name], hours: '9:00 am - 8:00 pm, all days',
+        services: [{ name: cat.name + ' visit', price: 200, unit: 'per visit' }],
+        isNew: true
+      });
+    }
+    const u = {
+      id, name: data.name, email, password: data.password, role: data.role,
+      phone: data.phone || '', area: data.area || 'Adajan', providerId,
+      joined: new Date().toISOString()
+    };
+    state.users.push(u);
+    state.session = id;
+    save();
+    return { user: u };
+  }
+  function createBooking(data) {
+    const u = currentUser();
+    const p = provider(data.providerId);
+    const b = {
+      id: 'bk-' + Math.floor(1000 + Math.random() * 9000),
+      customerId: u.id, customerName: u.name, customerPhone: u.phone || '',
+      providerId: p.id, providerName: p.name,
+      service: data.service, amount: Number(data.amount) || 0,
+      when: data.when, address: data.address, notes: data.notes || '',
+      status: 'pending', createdAt: new Date().toISOString()
+    };
+    state.bookings.unshift(b);
+    save();
+    return b;
+  }
+  function setBookingStatus(id, status) {
+    const b = (state.bookings || []).find((x) => x.id === id);
+    if (!b) return null;
+    b.status = status;
+    b.updatedAt = new Date().toISOString();
+    save();
+    return b;
+  }
+
   function addRequest(data) {
     const req = {
       id: 'req-' + Math.random().toString(36).slice(2, 7),
       title: data.title, desc: data.desc, category: data.category, area: data.area,
       budget: Number(data.budget), when: data.when, created: new Date().toISOString(),
-      status: 'open', by: state.me.name
+      status: 'open', by: (currentUser() || state.me).name, byId: (currentUser() || {}).id || null
     };
     state.requests.unshift(req);
     save();
@@ -124,6 +209,7 @@
     el.className = 'toast';
     el.innerHTML = icon((opts && opts.icon) || 'checkCircle') + '<div>' + msg + '</div>';
     root.appendChild(el);
+    while (root.children.length > 3) root.removeChild(root.firstElementChild);
     setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, 4000);
     setTimeout(() => el.remove(), 4400);
   }
@@ -132,6 +218,7 @@
   }
   function verifiedBadges(p) {
     const out = [];
+    if (!p.reviewCount) out.push('<span class="badge badge-new">' + icon('info') + 'New profile</span>');
     if (p.verified.id && p.verified.police) out.push('<span class="badge badge-verified">' + icon('shieldCheck') + 'Verified</span>');
     else if (p.verified.id) out.push('<span class="badge badge-new">' + icon('badgeCheck') + 'ID checked</span>');
     if (p.rating >= 4.8 && p.reviewCount >= 50) out.push('<span class="badge badge-gold">' + icon('star') + 'Top rated</span>');
@@ -147,7 +234,7 @@
         '<div class="prov-id">' +
           '<div class="prov-name"><a href="#/provider/' + p.id + '">' + esc(p.name) + '</a>' + (p.verified.id && p.verified.police ? icon('badgeCheck') : '') + '</div>' +
           '<div class="prov-sub">' + esc(cat.name) + ' · ' + esc(p.areas.slice(0, 2).join(', ')) + '</div>' +
-          '<div class="rating-line mt-1">' + stars(p.rating, 'sm') + '<b>' + p.rating.toFixed(1) + '</b><span class="tiny muted">(' + p.reviewCount + ')</span></div>' +
+          '<div class="rating-line mt-1">' + (p.reviewCount ? stars(p.rating, 'sm') + '<b>' + p.rating.toFixed(1) + '</b><span class="tiny muted">(' + p.reviewCount + ')</span>' : '<span class="tiny muted">No reviews yet</span>') + '</div>' +
         '</div>' +
       '</div>' +
       '<div class="prov-tags">' + verifiedBadges(p) + '</div>' +
@@ -322,7 +409,8 @@
             '<span class="tiny muted">' + p.jobsDone + ' jobs completed</span>' +
             '<span class="tiny muted">On Bharosa since ' + esc(p.since) + '</span>' +
           '</div></div>' +
-        '<a class="btn" href="#/request?cat=' + p.category + '">Post a request</a>' +
+        '<div class="row wrap" style="gap:8px"><a class="btn" href="#/book/' + p.id + '">' + icon('calendar') + ' Book now</a>' +
+          '<a class="btn btn-outline" href="#/request?cat=' + p.category + '">Post a request</a></div>' +
       '</div></div>' +
 
       '<div class="split mt-3">' +
@@ -375,7 +463,8 @@
               '<dt>Hours</dt><dd>' + esc(p.hours) + '</dd>' +
               '<dt>Rating</dt><dd>' + p.rating.toFixed(1) + ' / 5</dd>' +
               '<dt>Jobs done</dt><dd>' + p.jobsDone + '</dd></div>' +
-            '<a class="btn btn-block mt-2" href="#/request?cat=' + p.category + '">Post a request</a>' +
+            '<a class="btn btn-block mt-2" href="#/book/' + p.id + '">' + icon('calendar') + ' Book this provider</a>' +
+            '<a class="btn btn-block btn-outline mt-1" href="#/request?cat=' + p.category + '">Post a request</a>' +
             '<p class="tiny muted mt-2 center">' + icon('lock') + ' No advance. Pay after the work is done.</p>' +
           '</div>' +
           (similar.length ? '<div class="card card-pad"><h4>Also in ' + esc(cat.name) + '</h4><div class="row" style="display:flex;flex-direction:column;gap:10px;align-items:stretch;margin-top:6px">' +
@@ -444,6 +533,340 @@
       '</div></section>';
   }
 
+  /* ---------------- accounts: login and signup ---------------- */
+  const DEMO_LOGINS = [
+    { role: 'Customer', email: 'aarav@bharosa.demo', pass: 'demo123', icon: 'file', note: 'Books a service and follows its status' },
+    { role: 'Provider', email: 'imran@bharosa.demo', pass: 'demo123', icon: 'hammer', note: 'Accepts or declines the work' },
+    { role: 'Admin', email: 'admin@bharosa.demo', pass: 'admin123', icon: 'shieldCheck', note: 'Sees every booking and its status' }
+  ];
+
+  function authGate(title, text, links) {
+    return '<section class="section tight"><div class="container narrow"><div class="card pad-lg gate">' +
+      '<span class="gate-ico">' + icon('lock') + '</span>' +
+      '<h2>' + esc(title) + '</h2>' +
+      '<p class="small muted mt-1">' + esc(text) + '</p>' +
+      '<div class="row mt-2 gate-links">' + (links || '') + '</div>' +
+      '</div></div></section>';
+  }
+
+  function authError(form, msg) {
+    const box = form.querySelector('#auth-error');
+    if (!box) return;
+    box.innerHTML = icon('info') + '<div>' + esc(msg) + '</div>';
+    box.classList.remove('hide');
+  }
+
+  function goTo(target) {
+    if (!target) return;
+    if ((location.hash || '#/') === target) render();
+    else location.hash = target;
+  }
+
+  function loginView(params) {
+    const next = params.next || '';
+    const q = next ? '?next=' + encodeURIComponent(next) : '';
+    return '<section class="section tight"><div class="container narrow">' +
+      '<div class="breadcrumb"><a href="#/">Home</a>' + icon('chevronRight') + '<span>Log in</span></div>' +
+      '<div class="auth-grid">' +
+        '<form class="card pad-lg" id="login-form" data-next="' + esc(next) + '" novalidate>' +
+          '<div class="eyebrow">Welcome back</div>' +
+          '<h1 class="auth-h1">Log in</h1>' +
+          '<p class="small muted mt-1">One login for all three roles. The account decides which dashboard opens.</p>' +
+          '<div class="field mt-3" data-field="email"><label for="l-email">Email</label>' +
+            '<input class="input" id="l-email" name="email" type="email" autocomplete="username" placeholder="you@example.com">' +
+            '<div class="err">Enter a valid email address.</div></div>' +
+          '<div class="field" data-field="password"><label for="l-pass">Password</label>' +
+            '<input class="input" id="l-pass" name="password" type="password" autocomplete="current-password" placeholder="Your password">' +
+            '<div class="err">Enter your password.</div></div>' +
+          '<div class="banner banner-bad hide" id="auth-error"></div>' +
+          '<button class="btn btn-lg btn-block" type="submit">Log in</button>' +
+          '<p class="small muted center mt-2">New here? <a class="inline-link" href="#/signup' + q + '">Create an account</a></p>' +
+        '</form>' +
+        '<aside class="card card-pad demo-card">' +
+          '<h3>Demo accounts</h3>' +
+          '<p class="tiny muted mt-1">Tap one to fill the form, then press Log in.</p>' +
+          '<div class="demo-list mt-2">' +
+            DEMO_LOGINS.map((d) => '<button type="button" class="demo-row" data-email="' + d.email + '" data-pass="' + d.pass + '">' +
+              '<span class="demo-ico">' + icon(d.icon) + '</span>' +
+              '<span class="demo-txt"><b>' + d.role + '</b><span class="demo-mail">' + d.email + '</span><span class="tiny muted">' + d.note + '</span></span>' +
+              '<span class="demo-use">Use</span></button>').join('') +
+          '</div>' +
+          '<div class="demo-note">' + icon('lock') + ' Demo only. Accounts, bookings and posts live in this browser, nothing is sent to a server.</div>' +
+        '</aside>' +
+      '</div></div></section>';
+  }
+
+  function signupView(params) {
+    const next = params.next || '';
+    return '<section class="section tight"><div class="container narrow">' +
+      '<div class="breadcrumb"><a href="#/">Home</a>' + icon('chevronRight') + '<span>Create account</span></div>' +
+      '<form class="card pad-lg" id="signup-form" data-next="' + esc(next) + '" novalidate>' +
+        '<div class="eyebrow">New account</div>' +
+        '<h1 class="auth-h1">Create your account</h1>' +
+        '<p class="small muted mt-1">Customers book work. Providers accept it. The admin panel sees every booking.</p>' +
+        '<div class="role-choice mt-3">' +
+          '<label class="role-opt"><input type="radio" name="role" value="customer" checked>' +
+            '<span class="role-opt-in"><b>Customer</b><span>Book a service from a verified provider</span></span></label>' +
+          '<label class="role-opt"><input type="radio" name="role" value="provider">' +
+            '<span class="role-opt-in"><b>Provider</b><span>Get bookings and accept the work</span></span></label>' +
+        '</div>' +
+        '<div class="grid-2 mt-2">' +
+          '<div class="field" data-field="name"><label for="s-name">Full name</label>' +
+            '<input class="input" id="s-name" name="name" placeholder="Your name"><div class="err">Enter your name.</div></div>' +
+          '<div class="field" data-field="phone"><label for="s-phone">Phone</label>' +
+            '<input class="input" id="s-phone" name="phone" placeholder="+91 ..."><div class="err">Enter a 10 digit phone number.</div></div>' +
+        '</div>' +
+        '<div class="field" data-field="email"><label for="s-email">Email</label>' +
+          '<input class="input" id="s-email" name="email" type="email" placeholder="you@example.com"><div class="err">Enter a valid email.</div></div>' +
+        '<div class="field" data-field="password"><label for="s-pass">Password</label>' +
+          '<input class="input" id="s-pass" name="password" type="password" placeholder="At least 6 characters"><div class="err">Use at least 6 characters.</div></div>' +
+        '<div id="provider-extra" class="hide">' +
+          '<div class="grid-2">' +
+            '<div class="field"><label for="s-cat">Service you offer</label><select class="select" id="s-cat" name="category">' +
+              state.categories.map((c) => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('') + '</select></div>' +
+            '<div class="field"><label for="s-area">Main area</label><select class="select" id="s-area" name="area">' +
+              state.areas.map((a) => '<option value="' + a + '">' + esc(a) + '</option>').join('') + '</select></div>' +
+          '</div>' +
+          '<div class="banner banner-teal">' + icon('info') + '<div>New provider profiles start unverified. The ID and police checks are what earn the badge.</div></div>' +
+        '</div>' +
+        '<div class="banner banner-bad hide" id="auth-error"></div>' +
+        '<button class="btn btn-lg btn-block mt-2" type="submit">Create account</button>' +
+        '<p class="small muted center mt-2">Already have an account? <a class="inline-link" href="#/login">Log in</a></p>' +
+      '</form></div></section>';
+  }
+
+  /* ---------------- booking ---------------- */
+  function bookingView(providerId) {
+    const p = provider(providerId);
+    if (!p) return '<section class="section"><div class="container">' + empty('info', 'Provider not found', 'This profile may have been removed.', '<a class="btn" href="#/providers">Browse providers</a>') + '</div></section>';
+    const cat = category(p.category);
+    const u = currentUser();
+    const next = '#/book/' + p.id;
+    if (!u) {
+      return authGate('Log in to book ' + p.name, 'A booking is tied to an account, so the provider and the admin panel know who asked for the work.',
+        '<a class="btn" href="#/login?next=' + encodeURIComponent(next) + '">Log in</a>' +
+        '<a class="btn btn-outline" href="#/signup?next=' + encodeURIComponent(next) + '">Create account</a>');
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const slots = ['09:00', '11:00', '13:00', '15:00', '17:00', '18:30', '20:00'];
+    const slotLabel = (t) => new Date('2000-01-01T' + t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase();
+    return '<section class="section tight"><div class="container">' +
+      '<div class="breadcrumb"><a href="#/">Home</a>' + icon('chevronRight') + '<a href="#/provider/' + p.id + '">' + esc(p.name) + '</a>' + icon('chevronRight') + '<span>Book</span></div>' +
+      '<div class="book-grid">' +
+        '<form class="card pad-lg" id="booking-form" data-provider="' + p.id + '" novalidate>' +
+          '<div class="eyebrow">Booking</div>' +
+          '<h1 class="auth-h1">Book ' + esc(p.name) + '</h1>' +
+          '<p class="small muted mt-1">Pick the service and a slot. ' + esc(p.name.split(' ')[0]) + ' accepts or declines, and the booking shows on the admin panel.</p>' +
+          '<div class="field mt-3"><label for="b-service">Service</label><select class="select" id="b-service" name="service">' +
+            p.services.map((s) => '<option value="' + esc(s.name) + '" data-price="' + s.price + '">' + esc(s.name) + ' - ' + money(s.price) + ' ' + esc(s.unit) + '</option>').join('') +
+          '</select></div>' +
+          '<div class="grid-2">' +
+            '<div class="field" data-field="date"><label for="b-date">Date</label>' +
+              '<input class="input" id="b-date" name="date" type="date" value="' + tomorrow + '" min="' + today + '"><div class="err">Pick today or a later date.</div></div>' +
+            '<div class="field"><label for="b-slot">Time slot</label><select class="select" id="b-slot" name="slot">' +
+              slots.map((t, i) => '<option value="' + t + '"' + (i === 1 ? ' selected' : '') + '>' + slotLabel(t) + '</option>').join('') +
+            '</select></div>' +
+          '</div>' +
+          '<div class="field" data-field="address"><label for="b-address">Address</label>' +
+            '<input class="input" id="b-address" name="address" value="' + esc((u.area || 'Surat') + ', Surat') + '" placeholder="Flat, building, area">' +
+            '<div class="err">Add the address the provider should visit.</div></div>' +
+          '<div class="field"><label for="b-notes">Anything to know? <span class="tiny muted">(optional)</span></label>' +
+            '<textarea class="textarea" id="b-notes" name="notes" maxlength="400" placeholder="What is the problem, and anything the provider should bring."></textarea></div>' +
+          '<div class="divider"></div>' +
+          '<div class="row book-submit">' +
+            '<div><div class="tiny muted">Pay after the work</div><div class="price" id="booking-price">' + money(p.services[0].price) + '</div></div>' +
+            '<button class="btn btn-lg" type="submit">Confirm booking</button>' +
+          '</div>' +
+        '</form>' +
+        '<aside class="sticky-side">' +
+          '<div class="card card-pad">' +
+            '<div class="row" style="gap:12px;align-items:flex-start">' + avatar(p.name, p.color, 'lg') +
+              '<div><div class="strong">' + esc(p.name) + '</div>' +
+                '<div class="tiny muted">' + esc(cat.name) + ' - ' + esc(p.areas.slice(0, 2).join(', ')) + '</div>' +
+                '<div class="rating-line mt-1">' + (p.reviewCount ? stars(p.rating, 'sm') + '<b>' + p.rating.toFixed(1) + '</b><span class="tiny muted">(' + p.reviewCount + ')</span>' : '<span class="tiny muted">No reviews yet</span>') + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="prov-tags mt-2">' + verifiedBadges(p) + '</div>' +
+            '<div class="divider"></div>' +
+            '<div class="tiny muted strong upper">What happens next</div>' +
+            '<ol class="steps mt-1">' +
+              '<li><b>You book</b><span>Booking is pending</span></li>' +
+              '<li><b>' + esc(p.name.split(' ')[0]) + ' accepts</b><span>Status becomes accepted</span></li>' +
+              '<li><b>Admin panel</b><span>Sees it at every step</span></li>' +
+            '</ol>' +
+            '<p class="tiny muted mt-2">' + icon('lock') + ' No advance payment. Pay after the work is done.</p>' +
+          '</div>' +
+        '</aside>' +
+      '</div></div></section>';
+  }
+
+  /* ---------------- bookings lists ---------------- */
+  function bookingCard(b, opts) {
+    opts = opts || {};
+    return '<article class="booking">' +
+      '<div class="booking-top">' +
+        '<div><div class="row wrap" style="gap:8px"><h4>' + esc(b.service) + '</h4>' + statusBadge(b.status) + '</div>' +
+          '<div class="tiny muted mt-1">' + esc(b.id) + ' - booked ' + timeAgo(b.createdAt) + '</div></div>' +
+        '<div class="price">' + money(b.amount) + '</div>' +
+      '</div>' +
+      '<div class="booking-meta">' +
+        (opts.showProvider ? '<span>' + icon('users') + 'Provider: <a href="#/provider/' + esc(b.providerId) + '">' + esc(b.providerName) + '</a></span>' : '') +
+        (opts.showCustomer ? '<span>' + icon('users') + 'Customer: ' + esc(b.customerName) + (b.customerPhone ? ' - ' + esc(b.customerPhone) : '') + '</span>' : '') +
+        '<span>' + icon('calendar') + esc(fmtWhen(b.when)) + '</span>' +
+        '<span>' + icon('pin') + esc(b.address) + '</span>' +
+      '</div>' +
+      (b.notes ? '<p class="booking-note">' + esc(b.notes) + '</p>' : '') +
+      (opts.actions ? '<div class="booking-actions">' + opts.actions + '</div>' : '') +
+      '</article>';
+  }
+
+  function myBookingsView(params) {
+    const u = currentUser();
+    if (!u) return authGate('Log in to see your bookings', 'Your bookings, their status and who accepted them live in your account.',
+      '<a class="btn" href="#/login?next=' + encodeURIComponent('#/bookings') + '">Log in</a><a class="btn btn-outline" href="#/signup">Create account</a>');
+    if (u.role === 'provider') return authGate('You are signed in as a provider', 'Provider accounts get the desk where incoming bookings can be accepted.', '<a class="btn" href="#/dashboard">Open provider desk</a>');
+    if (u.role === 'admin') return authGate('You are signed in as admin', 'Every booking, with customer, provider and status, sits in the admin panel.', '<a class="btn" href="#/admin">Open admin panel</a>');
+    const list = bookingsFor('customerId', u.id);
+    const active = list.filter((b) => b.status === 'pending' || b.status === 'accepted');
+    const past = list.filter((b) => b.status !== 'pending' && b.status !== 'accepted');
+    const act = (b) => (b.status === 'pending' || b.status === 'accepted')
+      ? '<button class="btn btn-sm btn-outline" data-book-action="cancelled" data-booking="' + b.id + '">Cancel booking</button>' : '';
+    return '<section class="section tight"><div class="container">' +
+      (params.booked ? '<div class="banner banner-ok mt-1" style="margin-bottom:18px">' + icon('checkCircle') + '<div><b>Booking sent.</b> It is waiting for the provider to accept, and the admin panel already lists it as pending.</div></div>' : '') +
+      '<div class="section-head" style="margin-bottom:14px"><div>' +
+        '<div class="eyebrow">' + esc(u.name) + ' - customer</div>' +
+        '<h1 style="font-size:clamp(1.65rem,3.3vw,2.3rem)">My bookings</h1>' +
+        '<p class="lead mt-1">' + (active.length ? active.length + ' active booking' + (active.length === 1 ? '' : 's') + ', newest first.' : 'No active bookings right now.') + '</p></div>' +
+        '<a class="btn" href="#/providers">' + icon('plus') + ' Book a service</a></div>' +
+      (active.length
+        ? '<div class="stack">' + active.map((b) => bookingCard(b, { showProvider: true, actions: act(b) })).join('') + '</div>'
+        : empty('calendar', 'No active bookings', 'Pick a provider and book a slot. It shows up here and on the admin panel.', '<a class="btn" href="#/providers">Browse providers</a>')) +
+      (past.length ? '<h2 class="mt-4" style="font-size:1.15rem">Earlier</h2><div class="stack mt-2">' + past.map((b) => bookingCard(b, { showProvider: true })).join('') + '</div>' : '') +
+      '</div></section>';
+  }
+
+  /* ---------------- provider desk ---------------- */
+  function providerDeskView() {
+    const u = currentUser();
+    if (!u) return authGate('Log in to open the provider desk', 'Bookings for your profile arrive here. Accept or decline them, then mark the work complete.',
+      '<a class="btn" href="#/login?next=' + encodeURIComponent('#/dashboard') + '">Log in</a>');
+    if (u.role !== 'provider') return authGate('This desk is for provider accounts', 'You are signed in as ' + u.name + ' (' + u.role + '). Log in with a provider account to see incoming bookings.',
+      '<a class="btn" href="#/login?next=' + encodeURIComponent('#/dashboard') + '">Switch account</a><a class="btn btn-outline" href="#/bookings">My bookings</a>');
+    const p = provider(u.providerId);
+    const list = bookingsFor('providerId', u.providerId);
+    const pending = list.filter((b) => b.status === 'pending');
+    const accepted = list.filter((b) => b.status === 'accepted');
+    const done = list.filter((b) => b.status === 'completed');
+    const earned = done.reduce((s, b) => s + b.amount, 0);
+    const acts = (b) => {
+      if (b.status === 'pending') return '<button class="btn btn-sm" data-book-action="accepted" data-booking="' + b.id + '">' + icon('check') + ' Accept booking</button>' +
+        '<button class="btn btn-sm btn-outline" data-book-action="rejected" data-booking="' + b.id + '">Decline</button>';
+      if (b.status === 'accepted') return '<button class="btn btn-sm" data-book-action="completed" data-booking="' + b.id + '">' + icon('checkCircle') + ' Mark completed</button>';
+      return '';
+    };
+    const stats = '<div class="stat-row">' +
+      '<div class="stat"><span class="stat-n">' + pending.length + '</span><span class="stat-l">Waiting for you</span></div>' +
+      '<div class="stat"><span class="stat-n">' + accepted.length + '</span><span class="stat-l">Accepted</span></div>' +
+      '<div class="stat"><span class="stat-n">' + done.length + '</span><span class="stat-l">Completed</span></div>' +
+      '<div class="stat"><span class="stat-n">' + money(earned) + '</span><span class="stat-l">Earned</span></div>' +
+      '</div>';
+    return '<section class="section tight"><div class="container">' +
+      '<div class="section-head" style="margin-bottom:14px"><div>' +
+        '<div class="eyebrow">Provider desk</div>' +
+        '<h1 style="font-size:clamp(1.65rem,3.3vw,2.3rem)">' + esc(p ? p.name : u.name) + '</h1>' +
+        '<p class="lead mt-1">' + (pending.length ? pending.length + ' booking' + (pending.length === 1 ? '' : 's') + ' waiting for your answer.' : 'Nothing waiting right now.') + '</p></div>' +
+        (p ? '<a class="btn btn-outline" href="#/provider/' + p.id + '">' + icon('users') + ' Public profile</a>' : '') +
+      '</div>' +
+      stats +
+      '<h2 class="mt-3" style="font-size:1.15rem">Bookings for you</h2>' +
+      (list.length ? '<div class="stack mt-2">' + list.map((b) => bookingCard(b, { showCustomer: true, actions: acts(b) })).join('') + '</div>'
+        : empty('calendar', 'No bookings yet', 'When a customer books you from your profile, the booking lands here.', '<a class="btn" href="#/providers">See how profiles look</a>')) +
+      '</div></section>';
+  }
+
+  /* ---------------- admin panel ---------------- */
+  function adminView(params) {
+    const u = currentUser();
+    if (!u) return authGate('Log in as admin', 'The admin panel lists every booking with its customer, provider and status.',
+      '<a class="btn" href="#/login?next=' + encodeURIComponent('#/admin') + '">Log in</a>');
+    if (u.role !== 'admin') return authGate('Admin access only', 'You are signed in as ' + u.name + ' (' + u.role + '). Use the admin account to open this panel.',
+      '<a class="btn" href="#/login?next=' + encodeURIComponent('#/admin') + '">Switch account</a><a class="btn btn-outline" href="#/bookings">My bookings</a>');
+    const all = state.bookings.slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    const counts = { all: all.length };
+    Object.keys(STATUS).forEach((k) => { counts[k] = all.filter((b) => b.status === k).length; });
+    const filter = params.status && STATUS[params.status] ? params.status : '';
+    const rows = filter ? all.filter((b) => b.status === filter) : all;
+    const completedValue = all.filter((b) => b.status === 'completed').reduce((s, b) => s + b.amount, 0);
+    const customers = state.users.filter((x) => x.role === 'customer');
+    const providers = state.users.filter((x) => x.role === 'provider');
+
+    const chips = [['', 'All bookings', counts.all]]
+      .concat(Object.keys(STATUS).map((k) => [k, STATUS[k].label, counts[k]]))
+      .map(([k, label, n]) => '<a class="chip' + ((filter === k) ? ' on' : '') + '" href="#/admin' + (k ? '?status=' + k : '') + '">' + esc(label) + ' <b>' + n + '</b></a>').join('');
+
+    const tableRows = rows.map((b) => {
+      const pr = provider(b.providerId);
+      const cn = pr ? category(pr.category) : null;
+      return '<tr>' +
+        '<td data-label="Booking"><b class="mono">' + esc(b.id) + '</b><div class="tiny muted">' + timeAgo(b.createdAt) + '</div></td>' +
+        '<td data-label="Customer">' + esc(b.customerName) + '<div class="tiny muted">' + esc(b.customerPhone || '') + '</div></td>' +
+        '<td data-label="Provider">' + esc(b.providerName) + '<div class="tiny muted">' + esc(cn ? cn.name : '') + '</div></td>' +
+        '<td data-label="Service">' + esc(b.service) + '</td>' +
+        '<td data-label="Slot">' + esc(fmtWhen(b.when)) + '</td>' +
+        '<td data-label="Amount">' + money(b.amount) + '</td>' +
+        '<td data-label="Status">' + statusBadge(b.status) + '</td>' +
+        '</tr>';
+    }).join('');
+
+    const userRows = state.users.map((x) => '<tr>' +
+      '<td data-label="Name">' + esc(x.name) + '</td>' +
+      '<td data-label="Email">' + esc(x.email) + '</td>' +
+      '<td data-label="Role"><span class="role-tag role-' + x.role + '">' + x.role + '</span></td>' +
+      '<td data-label="Area">' + esc(x.area || '-') + '</td>' +
+      '</tr>').join('');
+
+    return '<section class="section tight"><div class="container">' +
+      '<div class="section-head" style="margin-bottom:14px"><div>' +
+        '<div class="eyebrow">Admin panel</div>' +
+        '<h1 style="font-size:clamp(1.65rem,3.3vw,2.3rem)">Every booking in one place</h1>' +
+        '<p class="lead mt-1">A customer books, the provider accepts, and the row below changes with them. Signed in as ' + esc(u.name) + '.</p></div>' +
+        '<a class="btn btn-outline" href="#/admin">' + icon('refresh') + ' Refresh</a></div>' +
+
+      '<div class="stat-row">' +
+        '<div class="stat"><span class="stat-n">' + counts.all + '</span><span class="stat-l">Total bookings</span></div>' +
+        '<div class="stat"><span class="stat-n">' + counts.pending + '</span><span class="stat-l">Pending</span></div>' +
+        '<div class="stat"><span class="stat-n">' + counts.accepted + '</span><span class="stat-l">Accepted</span></div>' +
+        '<div class="stat"><span class="stat-n">' + counts.completed + '</span><span class="stat-l">Completed</span></div>' +
+        '<div class="stat"><span class="stat-n">' + money(completedValue) + '</span><span class="stat-l">Completed value</span></div>' +
+      '</div>' +
+
+      '<div class="chip-row mt-3">' + chips + '</div>' +
+
+      '<div class="table-wrap mt-2">' +
+        '<table class="table"><thead><tr><th>Booking</th><th>Customer</th><th>Provider</th><th>Service</th><th>Slot</th><th>Amount</th><th>Status</th></tr></thead>' +
+        '<tbody>' + (tableRows || '<tr><td colspan="7" class="tiny muted">No bookings with this status.</td></tr>') + '</tbody></table>' +
+      '</div>' +
+
+      '<div class="grid-2 mt-4">' +
+        '<div class="card card-pad"><h3>Accounts</h3>' +
+          '<p class="tiny muted mt-1">' + customers.length + ' customers, ' + providers.length + ' provider accounts, 1 admin. Passwords are demo-only and never checked on a server.</p>' +
+          '<div class="table-wrap scroll-y mt-2"><table class="table compact"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Area</th></tr></thead><tbody>' + userRows + '</tbody></table></div>' +
+        '</div>' +
+        '<div class="card card-pad"><h3>How a booking moves</h3>' +
+          '<ol class="steps mt-1">' +
+            '<li><b>Customer books</b><span>A row appears here as pending</span></li>' +
+            '<li><b>Provider accepts or declines</b><span>The status changes for everyone</span></li>' +
+            '<li><b>Provider marks it completed</b><span>Counted in completed value</span></li>' +
+          '</ol>' +
+          '<div class="divider"></div>' +
+          '<p class="tiny muted">Demo build: all data is seeded and stored in this browser. No real payments or documents are involved.</p>' +
+          '<button class="btn btn-sm btn-outline mt-2" id="reset-demo-2">' + icon('refresh') + ' Reset demo data</button>' +
+        '</div>' +
+      '</div>' +
+      '</div></section>';
+  }
+
   /* ---------------- router ---------------- */
   const main = document.getElementById('main');
   const topbar = document.getElementById('topbar');
@@ -464,6 +887,12 @@
     if (parts[0] === 'provider' && parts[1]) return { view: (p) => providerView(parts[1], p), key: 'providers' };
     if (parts[0] === 'request') return { view: requestView, key: 'request' };
     if (parts[0] === 'requests') return { view: requestsView, key: 'requests' };
+    if (parts[0] === 'login') return { view: loginView, key: 'login' };
+    if (parts[0] === 'signup') return { view: signupView, key: 'login' };
+    if (parts[0] === 'book' && parts[1]) return { view: () => bookingView(parts[1]), key: 'bookings' };
+    if (parts[0] === 'bookings') return { view: myBookingsView, key: 'bookings' };
+    if (parts[0] === 'dashboard') return { view: providerDeskView, key: 'dashboard' };
+    if (parts[0] === 'admin') return { view: adminView, key: 'admin' };
     return { view: home, key: 'home' };
   }
 
@@ -479,27 +908,47 @@
   }
 
   function renderHeader(active) {
+    const u = currentUser();
+    const home = roleHome(u);
+    const label = roleLabel(u);
+    const roleActive = (active === 'bookings' || active === 'dashboard' || active === 'admin') ? 'active' : '';
+    const nav = [
+      ['#/', 'Services', 'home'],
+      ['#/providers', 'Providers', 'providers'],
+      ['#/requests', 'Requests', 'requests']
+    ].map(([href, text, key]) => '<a href="' + href + '" class="' + (active === key ? 'active' : '') + '">' + text + '</a>').join('') +
+      (u ? '<a href="' + home + '" class="' + roleActive + '">' + label + '</a>' : '');
+
+    const right = (u
+      ? '<a class="user-chip" href="' + home + '">' + avatar(u.name, '#0E5C4A') +
+        '<span class="user-name">' + esc(u.name.split(' ')[0]) + '</span>' +
+        '<span class="role-tag role-' + u.role + '">' + u.role + '</span></a>' +
+        '<button class="btn btn-sm btn-ghost" id="logout-btn">Log out</button>'
+      : '<a class="btn btn-sm btn-ghost" href="#/login">' + icon('lock') + ' Log in</a>') +
+      '<a class="btn btn-sm" href="#/request">' + icon('plus') + ' Post a request</a>' +
+      '<button class="menu-btn" id="menu-btn" aria-label="Menu" aria-expanded="false">' + icon('menu') + '</button>';
+
+    const drawer = '<a class="d-link" href="#/">Services</a>' +
+      '<a class="d-link" href="#/providers">Providers</a>' +
+      '<a class="d-link" href="#/requests">Requests</a>' +
+      '<a class="d-link" href="#/request">Post a request</a>' +
+      '<a class="d-link" href="' + home + '">' + label + '</a>' +
+      (u ? '<button class="d-link d-logout" id="logout-btn-2">Log out (' + esc(u.name) + ')</button>'
+        : '<a class="d-link" href="#/login">Log in</a><a class="d-link" href="#/signup">Create account</a>');
+
     topbar.innerHTML = '<div class="container topbar-in">' +
       '<a class="brand" href="#/"><span class="brand-mark">' + icon('shieldCheck') + '</span><span>Bharosa</span><span class="brand-dot"></span></a>' +
-      '<nav class="nav">' +
-        '<a href="#/" class="' + (active === 'home' ? 'active' : '') + '">Services</a>' +
-        '<a href="#/providers" class="' + (active === 'providers' ? 'active' : '') + '">Providers</a>' +
-        '<a href="#/requests" class="' + (active === 'requests' ? 'active' : '') + '">Requests</a>' +
-      '</nav>' +
-      '<div class="topbar-right">' +
-        '<a class="btn btn-sm" href="#/request">' + icon('plus') + ' Post a request</a>' +
-        '<button class="menu-btn" id="menu-btn" aria-label="Menu" aria-expanded="false">' + icon('menu') + '</button>' +
-      '</div>' +
-    '</div><div id="drawer" class="drawer hide">' +
-      '<a class="d-link" href="#/">Services</a><a class="d-link" href="#/providers">Providers</a><a class="d-link" href="#/requests">Requests</a><a class="d-link" href="#/request">Post a request</a>' +
-    '</div>';
+      '<nav class="nav">' + nav + '</nav>' +
+      '<div class="topbar-right">' + right + '</div>' +
+    '</div><div id="drawer" class="drawer hide">' + drawer + '</div>';
+
     const btn = document.getElementById('menu-btn');
-    const drawer = document.getElementById('drawer');
+    const drawerEl = document.getElementById('drawer');
     btn.addEventListener('click', () => {
-      const open = drawer.classList.toggle('hide') === false;
+      const open = drawerEl.classList.toggle('hide') === false;
       btn.setAttribute('aria-expanded', String(open));
     });
-    drawer.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => drawer.classList.add('hide')));
+    drawerEl.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => drawerEl.classList.add('hide')));
   }
 
   function renderFooter() {
@@ -507,10 +956,10 @@
       '<div class="footer-grid">' +
         '<div><a class="brand" href="#/"><span class="brand-mark">' + icon('shieldCheck') + '</span><span>Bharosa</span><span class="brand-dot"></span></a>' +
           '<p class="small muted mt-2" style="max-width:36ch">Verified local services in Surat. Check the rating and the badges, post the job once, pay after the work.</p>' +
-          '<div class="demo-note"><b>Demo build.</b> Data is seeded and your own posts are saved in this browser only. No real payments or documents are involved.</div>' +
+          '<div class="demo-note"><b>Demo build.</b> Providers, reviews, accounts and bookings are seeded demo data, and everything you do is saved in this browser only. No real payments or documents are involved.</div>' +
         '</div>' +
         '<div><h4>Services</h4>' + state.categories.slice(0, 5).map((c) => '<a href="#/providers?cat=' + c.id + '">' + esc(c.name) + '</a>').join('') + '</div>' +
-        '<div><h4>Platform</h4><a href="#/providers">All providers</a><a href="#/requests">Requests</a><a href="#/request">Post a request</a><a href="#" id="reset-demo">Reset demo data</a></div>' +
+        '<div><h4>Platform</h4><a href="#/providers">All providers</a><a href="#/requests">Requests</a><a href="#/request">Post a request</a><a href="#/bookings">My bookings</a><a href="#/dashboard">Provider desk</a><a href="#/admin">Admin panel</a><a href="#/login">Log in</a><a href="#" id="reset-demo">Reset demo data</a></div>' +
       '</div>' +
       '<div class="footer-bottom"><span>© ' + new Date().getFullYear() + ' Bharosa — a demo build for local services and trust.</span><span>Surat, Gujarat</span></div>' +
     '</div>';
@@ -532,6 +981,50 @@
       const on = form.dataset.verified === '1';
       form.dataset.verified = on ? '' : '1';
       btn.classList.toggle('on', !on);
+    }
+
+    const fill = e.target.closest('[data-email]');
+    if (fill) {
+      const form = document.getElementById('login-form');
+      if (form) {
+        form.querySelector('[name="email"]').value = fill.dataset.email;
+        form.querySelector('[name="password"]').value = fill.dataset.pass;
+        form.querySelectorAll('.field.error').forEach((f) => f.classList.remove('error'));
+        const box = form.querySelector('#auth-error');
+        if (box) box.classList.add('hide');
+        form.querySelector('[name="password"]').focus();
+        toast('Filled the ' + fill.dataset.email + ' login. Press Log in.', { icon: 'checkCircle' });
+      }
+      return;
+    }
+
+    const action = e.target.closest('[data-book-action]');
+    if (action) {
+      const b = setBookingStatus(action.dataset.booking, action.dataset.bookAction);
+      if (b) {
+        render();
+        const s = b.status;
+        const msg = s === 'accepted' ? 'Booking ' + b.id + ' accepted. The admin panel now shows it as accepted.'
+          : s === 'rejected' ? 'Booking ' + b.id + ' declined.'
+          : s === 'completed' ? 'Booking ' + b.id + ' marked completed.'
+          : 'Booking ' + b.id + ' cancelled.';
+        toast(msg, { icon: (s === 'rejected' || s === 'cancelled') ? 'info' : 'checkCircle' });
+      }
+      return;
+    }
+
+    if (e.target.closest('#logout-btn') || e.target.closest('#logout-btn-2')) {
+      logout();
+      goTo('#/');
+      toast('Logged out.', { icon: 'info' });
+      return;
+    }
+
+    if (e.target.closest('#reset-demo-2')) {
+      state = JSON.parse(JSON.stringify(window.BHAROSA_SEED));
+      save();
+      render();
+      toast('Demo data reset to the original seed.', { icon: 'refresh' });
     }
   });
 
@@ -579,6 +1072,111 @@
       const req = addRequest({ title, desc, category: fd.get('category'), area: fd.get('area'), budget, when });
       toast('Request posted. Providers in ' + req.area + ' can see it now.', { icon: 'checkCircle' });
       location.hash = '#/requests?posted=1&area=' + encodeURIComponent(req.area);
+    }
+
+    if (form.id === 'login-form') {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const email = String(fd.get('email') || '').trim();
+      const pass = String(fd.get('password') || '');
+      let ok = true;
+      const mark = (name, cond) => {
+        const field = form.querySelector('[data-field="' + name + '"]');
+        if (field) field.classList.toggle('error', !cond);
+        if (!cond) ok = false;
+      };
+      mark('email', emailOk(email));
+      mark('password', pass.length > 0);
+      if (!ok) return;
+      const u = login(email, pass);
+      if (!u) {
+        authError(form, 'That email and password do not match an account. Try a demo account from the list.');
+        return;
+      }
+      toast('Logged in as ' + u.name + ' (' + u.role + ').', { icon: 'checkCircle' });
+      goTo(form.dataset.next || roleHome(u));
+      return;
+    }
+
+    if (form.id === 'signup-form') {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const role = fd.get('role') === 'provider' ? 'provider' : 'customer';
+      const name = String(fd.get('name') || '').trim();
+      const email = String(fd.get('email') || '').trim();
+      const phone = String(fd.get('phone') || '').trim();
+      const password = String(fd.get('password') || '');
+      let ok = true;
+      const mark = (n, cond) => {
+        const field = form.querySelector('[data-field="' + n + '"]');
+        if (field) field.classList.toggle('error', !cond);
+        if (!cond) ok = false;
+      };
+      mark('name', name.length >= 2);
+      mark('phone', phone.replace(/[^0-9]/g, '').length >= 10);
+      mark('email', emailOk(email));
+      mark('password', password.length >= 6);
+      if (!ok) {
+        const first = form.querySelector('.field.error');
+        if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      const res = register({ name, email, phone, password, role, category: fd.get('category'), area: fd.get('area') });
+      if (res.error) {
+        authError(form, res.error);
+        return;
+      }
+      toast('Account created. You are logged in as ' + res.user.name + '.', { icon: 'checkCircle' });
+      goTo(form.dataset.next || roleHome(res.user));
+      return;
+    }
+
+    if (form.id === 'booking-form') {
+      e.preventDefault();
+      const p = provider(form.dataset.provider);
+      if (!p) return;
+      const fd = new FormData(form);
+      const svc = p.services.find((s) => s.name === fd.get('service')) || p.services[0];
+      const date = String(fd.get('date') || '');
+      const slot = String(fd.get('slot') || '10:00');
+      const address = String(fd.get('address') || '').trim();
+      const notes = String(fd.get('notes') || '').trim();
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const picked = date ? new Date(date + 'T00:00:00') : null;
+      let ok = true;
+      const mark = (n, cond) => {
+        const field = form.querySelector('[data-field="' + n + '"]');
+        if (field) field.classList.toggle('error', !cond);
+        if (!cond) ok = false;
+      };
+      mark('date', !!picked && picked >= today);
+      mark('address', address.length >= 8);
+      if (!ok) {
+        const first = form.querySelector('.field.error');
+        if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      const b = createBooking({
+        providerId: p.id, service: svc.name, amount: svc.price,
+        when: new Date(date + 'T' + slot).toISOString(), address, notes
+      });
+      toast('Booking ' + b.id + ' sent to ' + p.name + '. Waiting for acceptance.', { icon: 'checkCircle' });
+      goTo('#/bookings?booked=1');
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    const form = e.target.form;
+    if (!form) return;
+    if (form.id === 'signup-form' && e.target.name === 'role') {
+      const extra = document.getElementById('provider-extra');
+      if (extra) extra.classList.toggle('hide', e.target.value !== 'provider');
+    }
+    if (form.id === 'booking-form' && e.target.name === 'service') {
+      const opt = e.target.options[e.target.selectedIndex];
+      const priceEl = document.getElementById('booking-price');
+      if (priceEl && opt && opt.dataset.price) priceEl.textContent = money(Number(opt.dataset.price));
     }
   });
 

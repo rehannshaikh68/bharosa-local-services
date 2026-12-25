@@ -234,10 +234,74 @@
     }
   ];
 
+  /* ---------------- accounts (demo login) ---------------- */
+  const customers = [
+    { id: 'u-aarav', name: 'Aarav Shah', email: 'aarav@bharosa.demo', password: 'demo123', role: 'customer', phone: '+91 98250 11223', area: 'Adajan', joined: D(40) },
+    { id: 'u-priya', name: 'Priya Desai', email: 'priya@bharosa.demo', password: 'demo123', role: 'customer', phone: '+91 98795 33445', area: 'Vesu', joined: D(26) },
+    { id: 'u-nilesh', name: 'Nilesh Patel', email: 'nilesh@bharosa.demo', password: 'demo123', role: 'customer', phone: '+91 99042 77881', area: 'Athwa', joined: D(12) }
+  ];
+
+  const providerLogins = providers.map((p, i) => ({
+    id: 'u-' + p.id,
+    name: p.name,
+    email: p.name.split(' ')[0].toLowerCase() + '@bharosa.demo',
+    password: 'demo123',
+    role: 'provider',
+    providerId: p.id,
+    phone: '+91 98' + (250 + i * 7) + ' ' + String(11000 + i * 373).slice(-5),
+    area: p.areas[0],
+    joined: p.since
+  }));
+
+  const admin = { id: 'u-admin', name: 'Bharosa Admin', email: 'admin@bharosa.demo', password: 'admin123', role: 'admin', phone: '+91 26100 10001', area: 'Surat', joined: D(300) };
+
+  const users = [admin].concat(customers, providerLogins);
+
+  /* ---------------- bookings ---------------- */
+  const bookings = [
+    {
+      id: 'bk-1042', customerId: 'u-aarav', customerName: 'Aarav Shah', customerPhone: '+91 98250 11223',
+      providerId: 'p-imran', providerName: 'Imran Mansuri', service: 'Fault visit and repair', amount: 249,
+      when: at(1, 10, 0), address: 'B-402, Silver Heights, Adajan',
+      notes: 'Two fans stopped after a power cut and the regulator does nothing.', status: 'pending', createdAt: ago(95)
+    },
+    {
+      id: 'bk-1041', customerId: 'u-priya', customerName: 'Priya Desai', customerPhone: '+91 98795 33445',
+      providerId: 'p-meera', providerName: 'Meera Chauhan', service: '2BHK deep clean', amount: 2400,
+      when: at(1, 9, 0), address: 'A-1203, Green Vista, Vesu',
+      notes: 'Before guests arrive. Sofa also needs shampooing.', status: 'accepted', createdAt: ago(240)
+    },
+    {
+      id: 'bk-1040', customerId: 'u-nilesh', customerName: 'Nilesh Patel', customerPhone: '+91 99042 77881',
+      providerId: 'p-dinesh', providerName: 'Dinesh Rathod', service: 'Split AC service', amount: 998,
+      when: at(0, 17, 0), address: '7, Shanti Row House, Athwa',
+      notes: 'Two 1.5 ton units, one year old.', status: 'accepted', createdAt: ago(420)
+    },
+    {
+      id: 'bk-1039', customerId: 'u-nilesh', customerName: 'Nilesh Patel', customerPhone: '+91 99042 77881',
+      providerId: 'p-jignesh', providerName: 'Jignesh Patel', service: 'Leak check and repair', amount: 199,
+      when: at(-1, 19, 0), address: '7, Shanti Row House, Athwa',
+      notes: 'Leak under the kitchen sink, drip is steady.', status: 'completed', createdAt: ago(1500)
+    },
+    {
+      id: 'bk-1038', customerId: 'u-aarav', customerName: 'Aarav Shah', customerPhone: '+91 98250 11223',
+      providerId: 'p-kiran', providerName: 'Kiran Makwana', service: 'Switchboard replacement', amount: 260,
+      when: at(-2, 11, 0), address: 'B-402, Silver Heights, Adajan',
+      notes: 'Switchboard near the main door sparked once.', status: 'completed', createdAt: ago(2900)
+    },
+    {
+      id: 'bk-1037', customerId: 'u-priya', customerName: 'Priya Desai', customerPhone: '+91 98795 33445',
+      providerId: 'p-farhan', providerName: 'Farhan Sheikh', service: 'Furniture repair visit', amount: 350,
+      when: at(2, 12, 0), address: 'A-1203, Green Vista, Vesu',
+      notes: 'Wardrobe door off its track.', status: 'rejected', createdAt: ago(620)
+    }
+  ];
+
   window.BHAROSA_SEED = {
-    version: 5,
+    version: 6,
     createdAt: new Date(NOW).toISOString(),
-    categories, areas, providers, reviews, requests,
+    categories, areas, providers, reviews, requests, users, bookings,
+    session: null,
     me: { name: 'Aarav Shah', area: 'Adajan' }
   };
 })();
