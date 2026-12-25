@@ -80,7 +80,7 @@
   const icon = (name) => '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (P[name] || P.info) + '</svg>';
 
   /* ---------------- store ---------------- */
-  const KEY = 'bharosa.demo.v6';
+  const KEY = 'bharosa.demo.v7';
   function loadState() {
     try {
       const raw = localStorage.getItem(KEY);
@@ -262,16 +262,43 @@
 
   /* ---------------- views ---------------- */
   function home() {
-    const featured = state.providers.slice().sort((a, b) => b.rating * Math.log(b.reviewCount + 1) - a.rating * Math.log(a.reviewCount + 1)).slice(0, 6);
-    const hero = state.providers[0];
-    const heroReview = reviewsFor(hero.id)[0];
+    const rated = state.providers.filter((p) => p.reviewCount > 0);
+    const rank = (a, b) => b.rating * Math.log(b.reviewCount + 1) - a.rating * Math.log(a.reviewCount + 1);
+    const featured = (rated.length ? rated : state.providers).slice().sort(rank).slice(0, 6);
+    const hero = rated.slice().sort(rank)[0] || null;
+    const heroReview = hero ? reviewsFor(hero.id)[0] : null;
+    const heroCard = hero
+      ? '<div class="hero-card">' +
+          '<div class="hc-head">' + avatar(hero.name, hero.color, 'lg') +
+            '<div style="flex:1"><div class="prov-name">' + esc(hero.name) + icon('badgeCheck') + '</div>' +
+              '<div class="prov-sub">' + esc(category(hero.category).name) + ' · ' + esc(hero.areas[0]) + '</div>' +
+              '<div class="rating-line mt-1">' + stars(hero.rating, 'sm') + '<b>' + hero.rating.toFixed(1) + '</b><span class="tiny muted">(' + hero.reviewCount + ' reviews)</span></div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="mt-2">' +
+            (hero.verified.id ? '<div class="hc-line">' + icon('checkCircle') + 'Government ID check done</div>' : '') +
+            (hero.verified.police ? '<div class="hc-line">' + icon('checkCircle') + 'Police verification done</div>' : '') +
+            '<div class="hc-line">' + icon('checkCircle') + hero.jobsDone + ' jobs completed on Bharosa</div>' +
+          '</div>' +
+          (heroReview ? '<div class="hero-note">' + icon('star') + '<div><b>"' + esc(heroReview.text.slice(0, 96)) + '…"</b><div class="tiny" style="margin-top:4px;opacity:.8">' + esc(heroReview.by) + ' · ' + heroReview.rating + ' stars</div></div></div>' : '') +
+        '</div>'
+      : '<div class="hero-card">' +
+          '<div class="hc-head"><div style="flex:1"><div class="prov-name">Nothing rated yet</div>' +
+            '<div class="prov-sub">No profiles are made up here</div></div></div>' +
+          '<div class="mt-2">' +
+            '<div class="hc-line">' + icon('checkCircle') + 'A profile starts empty: no rating until a job is finished</div>' +
+            '<div class="hc-line">' + icon('checkCircle') + 'ID, police and skill checks show one by one, only when done</div>' +
+            '<div class="hc-line">' + icon('checkCircle') + 'Reviews come only from completed bookings</div>' +
+          '</div>' +
+          '<div class="hero-note">' + icon('info') + '<div><b>Start it yourself</b><div class="tiny" style="margin-top:4px;opacity:.8">Register as a provider, then book that profile as a customer to see the whole flow.</div></div></div>' +
+        '</div>';
     const openCount = state.requests.filter((r) => r.status === 'open').length;
 
     return '<section class="hero"><div class="container"><div class="hero-in">' +
       '<div>' +
         '<div class="eyebrow">Local services · Surat</div>' +
         '<h1>Verified local help, <span>without the guesswork.</span></h1>' +
-        '<p class="lead">Check who you are hiring before you call. Every provider here has an ID check, a rating from real customers and a record of the work they have finished.</p>' +
+        '<p class="lead">Check who you are hiring before you call. A profile shows which ID and police checks are done, the rating from finished jobs and the reviews that came with them.</p>' +
         '<form class="searchbar" id="hero-search" role="search">' +
           '<div class="field-inline">' + icon('search') +
             '<select name="cat" aria-label="Service"><option value="">Any service</option>' +
@@ -285,29 +312,14 @@
           '<button class="btn" type="submit">Find providers</button>' +
         '</form>' +
         '<div class="hero-cta"><a class="btn btn-outline" href="#/request">' + icon('plus') + ' Post a request</a>' +
-          '<a class="btn btn-ghost" href="#/requests">' + openCount + ' open requests ' + icon('arrowRight') + '</a></div>' +
+          '<a class="btn btn-ghost" href="#/requests">' + (openCount ? openCount + ' open request' + (openCount === 1 ? '' : 's') : 'Requests') + ' ' + icon('arrowRight') + '</a></div>' +
         '<div class="trust-chips">' +
           '<div class="trust-chip">' + icon('shieldCheck') + 'ID and police checks</div>' +
           '<div class="trust-chip">' + icon('star') + 'Reviews from real jobs</div>' +
           '<div class="trust-chip">' + icon('lock') + 'Pay after the work</div>' +
         '</div>' +
       '</div>' +
-      '<div>' +
-        '<div class="hero-card">' +
-          '<div class="hc-head">' + avatar(hero.name, hero.color, 'lg') +
-            '<div style="flex:1"><div class="prov-name">' + esc(hero.name) + icon('badgeCheck') + '</div>' +
-              '<div class="prov-sub">Electrician · Adajan</div>' +
-              '<div class="rating-line mt-1">' + stars(hero.rating, 'sm') + '<b>' + hero.rating.toFixed(1) + '</b><span class="tiny muted">(' + hero.reviewCount + ' reviews)</span></div>' +
-            '</div>' +
-          '</div>' +
-          '<div class="mt-2">' +
-            '<div class="hc-line">' + icon('checkCircle') + 'Government ID and police check done</div>' +
-            '<div class="hc-line">' + icon('checkCircle') + 'Skill test passed for electrical work</div>' +
-            '<div class="hc-line">' + icon('checkCircle') + hero.jobsDone + ' jobs completed on Bharosa</div>' +
-          '</div>' +
-          (heroReview ? '<div class="hero-note">' + icon('star') + '<div><b>"' + esc(heroReview.text.slice(0, 96)) + '…"</b><div class="tiny" style="margin-top:4px;opacity:.8">' + esc(heroReview.by) + ' · ' + heroReview.rating + ' stars</div></div></div>' : '') +
-        '</div>' +
-      '</div>' +
+      '<div>' + heroCard + '</div>' +
     '</div></div></section>' +
 
     '<section class="section tight"><div class="container">' +
@@ -319,9 +331,10 @@
     '</div></section>' +
 
     '<section class="section"><div class="container">' +
-      '<div class="section-head"><div><div class="eyebrow">Highest rated</div><h2>Providers people call back</h2></div>' +
+      '<div class="section-head"><div><div class="eyebrow">' + (rated.length ? 'Highest rated' : 'Providers') + '</div><h2>' + (rated.length ? 'Providers people call back' : 'Provider profiles') + '</h2></div>' +
         '<a class="inline-link" href="#/providers">See all ' + icon('arrowRight') + '</a></div>' +
-      '<div class="prov-grid">' + featured.map(providerCard).join('') + '</div>' +
+      (featured.length ? '<div class="prov-grid">' + featured.map(providerCard).join('') + '</div>'
+        : empty('users', 'No providers yet', 'The board starts empty. A provider who registers gets a profile here, and a customer can then book it.', '<a class="btn" href="#/signup">Create a provider account</a>')) +
     '</div></section>' +
 
     '<section class="section tight"><div class="container">' +
@@ -383,7 +396,9 @@
       '</form>' +
 
       (list.length ? '<div class="prov-grid">' + list.map(providerCard).join('') + '</div>' :
-        empty('search', 'No provider matches those filters', 'Try a nearby area or drop the police-verified filter. You can also post a request and let providers come to you.', '<a class="btn" href="#/request">Post a request</a>')) +
+        (state.providers.length === 0
+          ? empty('users', 'No providers yet', 'Nothing is pre-filled here. A provider who registers gets a public profile, and that profile is what a customer books.', '<a class="btn" href="#/signup">Create a provider account</a>')
+          : empty('search', 'No provider matches those filters', 'Try a nearby area or drop the police-verified filter. You can also post a request and let providers come to you.', '<a class="btn" href="#/request">Post a request</a>'))) +
       '</div></section>';
   }
 
@@ -405,7 +420,9 @@
         '<div><div class="profile-name"><h1>' + esc(p.name) + '</h1>' + verifiedBadges(p) + '</div>' +
           '<div class="small muted mt-1">' + esc(cat.name) + ' · ' + esc(p.areas.join(', ')) + '</div>' +
           '<div class="row wrap mt-1" style="gap:14px">' +
-            '<span class="rating-line">' + stars(p.rating) + '<b>' + p.rating.toFixed(1) + '</b><span class="tiny muted">(' + p.reviewCount + ' reviews)</span></span>' +
+            (p.reviewCount
+              ? '<span class="rating-line">' + stars(p.rating) + '<b>' + p.rating.toFixed(1) + '</b><span class="tiny muted">(' + p.reviewCount + ' reviews)</span></span>'
+              : '<span class="rating-line"><span class="tiny muted">No reviews yet</span></span>') +
             '<span class="tiny muted">' + p.jobsDone + ' jobs completed</span>' +
             '<span class="tiny muted">On Bharosa since ' + esc(p.since) + '</span>' +
           '</div></div>' +
@@ -423,7 +440,8 @@
           '<div class="card card-pad"><h3>Verification</h3>' +
             '<p class="tiny muted mt-1">Checks are done by Bharosa before a badge appears. A provider cannot edit or buy them.</p>' +
             '<div class="verify-list mt-1">' +
-              '<div class="verify-item"><span class="verify-ico">' + icon('check') + '</span><div style="flex:1"><div class="v-name">Government ID</div><div class="tiny muted">Aadhaar or PAN matched to the account name</div></div><span class="badge badge-verified">Done</span></div>' +
+              '<div class="verify-item"><span class="verify-ico" style="background:' + (p.verified.id ? 'var(--green-soft)' : 'var(--paper-2)') + ';color:' + (p.verified.id ? '#1E6B4A' : 'var(--ink-3)') + '">' + icon(p.verified.id ? 'check' : 'clock') + '</span><div style="flex:1"><div class="v-name">Government ID</div><div class="tiny muted">Aadhaar or PAN matched to the account name</div></div>' +
+                (p.verified.id ? '<span class="badge badge-verified">Done</span>' : '<span class="badge">Pending</span>') + '</div>' +
               '<div class="verify-item"><span class="verify-ico" style="background:' + (p.verified.police ? 'var(--green-soft)' : 'var(--paper-2)') + ';color:' + (p.verified.police ? '#1E6B4A' : 'var(--ink-3)') + '">' + icon(p.verified.police ? 'check' : 'clock') + '</span><div style="flex:1"><div class="v-name">Police verification</div><div class="tiny muted">Local station character certificate, renewed every two years</div></div>' +
                 (p.verified.police ? '<span class="badge badge-verified">Done</span>' : '<span class="badge">Pending</span>') + '</div>' +
               '<div class="verify-item"><span class="verify-ico" style="background:' + (p.verified.skill ? 'var(--green-soft)' : 'var(--paper-2)') + ';color:' + (p.verified.skill ? '#1E6B4A' : 'var(--ink-3)') + '">' + icon(p.verified.skill ? 'check' : 'clock') + '</span><div style="flex:1"><div class="v-name">Skill certification</div><div class="tiny muted">Trade test or ITI / NSDC certificate for this work</div></div>' +
@@ -437,7 +455,9 @@
           '<div class="card card-pad">' +
             '<div class="row" style="justify-content:space-between;align-items:flex-start;gap:16px">' +
               '<div><h3>Reviews</h3><p class="small muted mt-1">Written by customers after a completed job.</p></div>' +
-              '<div class="center"><div style="font-family:var(--display);font-size:1.9rem;font-weight:800;line-height:1">' + p.rating.toFixed(1) + '</div>' + stars(p.rating, 'sm') + '<div class="tiny muted">' + p.reviewCount + ' reviews</div></div>' +
+              (p.reviewCount
+                ? '<div class="center"><div style="font-family:var(--display);font-size:1.9rem;font-weight:800;line-height:1">' + p.rating.toFixed(1) + '</div>' + stars(p.rating, 'sm') + '<div class="tiny muted">' + p.reviewCount + ' reviews</div></div>'
+                : '<div class="center"><div class="tiny muted">No reviews yet</div></div>') +
             '</div>' +
             '<div class="dist mt-2">' + dist.map((d) => '<div class="dist-row"><span>' + d.s + ' ★</span><div class="dist-bar"><span style="width:' + Math.round((d.n / maxN) * 100) + '%"></span></div><span>' + d.n + '</span></div>').join('') + '</div>' +
             '<div class="chip-row mt-2">' +
@@ -450,7 +470,7 @@
                 '<div class="row" style="gap:8px">' + stars(r.rating, 'sm') + '<span class="tiny muted">' + timeAgo(r.at) + '</span></div></div></div>' +
                 '<div class="review-body">' + esc(r.text) + '</div>' +
                 '<div class="review-tags">' + r.tags.map((t) => '<span class="skill-chip">' + esc(t) + '</span>').join('') + '</div></div>'
-            ).join('') : empty('star', 'No reviews with that rating', 'Try another filter.')) + '</div>' +
+            ).join('') : (all.length ? empty('star', 'No reviews with that rating', 'Try another filter.') : empty('star', 'No reviews yet', 'Reviews are written by customers after a completed booking, so a new profile starts at zero.'))) + '</div>' +
           '</div>' +
         '</div>' +
 
@@ -461,7 +481,7 @@
             '<div class="divider"></div>' +
             '<div class="kv"><dt>Areas</dt><dd>' + esc(p.areas.join(', ')) + '</dd>' +
               '<dt>Hours</dt><dd>' + esc(p.hours) + '</dd>' +
-              '<dt>Rating</dt><dd>' + p.rating.toFixed(1) + ' / 5</dd>' +
+              '<dt>Rating</dt><dd>' + (p.reviewCount ? p.rating.toFixed(1) + ' / 5' : 'No reviews yet') + '</dd>' +
               '<dt>Jobs done</dt><dd>' + p.jobsDone + '</dd></div>' +
             '<a class="btn btn-block mt-2" href="#/book/' + p.id + '">' + icon('calendar') + ' Book this provider</a>' +
             '<a class="btn btn-block btn-outline mt-1" href="#/request?cat=' + p.category + '">Post a request</a>' +
@@ -845,12 +865,12 @@
 
       '<div class="table-wrap mt-2">' +
         '<table class="table"><thead><tr><th>Booking</th><th>Customer</th><th>Provider</th><th>Service</th><th>Slot</th><th>Amount</th><th>Status</th></tr></thead>' +
-        '<tbody>' + (tableRows || '<tr><td colspan="7" class="tiny muted">No bookings with this status.</td></tr>') + '</tbody></table>' +
+        '<tbody>' + (tableRows || '<tr><td colspan="7" class="tiny muted">' + (all.length ? 'No bookings with this status.' : 'No bookings yet. When a customer books a provider, the row appears here as pending.') + '</td></tr>') + '</tbody></table>' +
       '</div>' +
 
       '<div class="grid-2 mt-4">' +
         '<div class="card card-pad"><h3>Accounts</h3>' +
-          '<p class="tiny muted mt-1">' + customers.length + ' customers, ' + providers.length + ' provider accounts, 1 admin. Passwords are demo-only and never checked on a server.</p>' +
+          '<p class="tiny muted mt-1">' + customers.length + (customers.length === 1 ? ' customer' : ' customers') + ', ' + providers.length + (providers.length === 1 ? ' provider account' : ' provider accounts') + ', 1 admin. Passwords are demo-only and never checked on a server.</p>' +
           '<div class="table-wrap scroll-y mt-2"><table class="table compact"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Area</th></tr></thead><tbody>' + userRows + '</tbody></table></div>' +
         '</div>' +
         '<div class="card card-pad"><h3>How a booking moves</h3>' +
@@ -860,8 +880,8 @@
             '<li><b>Provider marks it completed</b><span>Counted in completed value</span></li>' +
           '</ol>' +
           '<div class="divider"></div>' +
-          '<p class="tiny muted">Demo build: all data is seeded and stored in this browser. No real payments or documents are involved.</p>' +
-          '<button class="btn btn-sm btn-outline mt-2" id="reset-demo-2">' + icon('refresh') + ' Reset demo data</button>' +
+          '<p class="tiny muted">Demo build: accounts, requests and bookings are saved in this browser only, nothing is sent to a server. No real payments or documents are involved.</p>' +
+          '<button class="btn btn-sm btn-outline mt-2" id="reset-demo-2">' + icon('refresh') + ' Reset demo (clears everything)</button>' +
         '</div>' +
       '</div>' +
       '</div></section>';
@@ -956,10 +976,10 @@
       '<div class="footer-grid">' +
         '<div><a class="brand" href="#/"><span class="brand-mark">' + icon('shieldCheck') + '</span><span>Bharosa</span><span class="brand-dot"></span></a>' +
           '<p class="small muted mt-2" style="max-width:36ch">Verified local services in Surat. Check the rating and the badges, post the job once, pay after the work.</p>' +
-          '<div class="demo-note"><b>Demo build.</b> Providers, reviews, accounts and bookings are seeded demo data, and everything you do is saved in this browser only. No real payments or documents are involved.</div>' +
+          '<div class="demo-note"><b>Demo build.</b> Only the three demo logins exist to start with. Every provider, request and booking is created by whoever uses the site, and is saved in this browser only. No real payments or documents are involved.</div>' +
         '</div>' +
         '<div><h4>Services</h4>' + state.categories.slice(0, 5).map((c) => '<a href="#/providers?cat=' + c.id + '">' + esc(c.name) + '</a>').join('') + '</div>' +
-        '<div><h4>Platform</h4><a href="#/providers">All providers</a><a href="#/requests">Requests</a><a href="#/request">Post a request</a><a href="#/bookings">My bookings</a><a href="#/dashboard">Provider desk</a><a href="#/admin">Admin panel</a><a href="#/login">Log in</a><a href="#" id="reset-demo">Reset demo data</a></div>' +
+        '<div><h4>Platform</h4><a href="#/providers">All providers</a><a href="#/requests">Requests</a><a href="#/request">Post a request</a><a href="#/bookings">My bookings</a><a href="#/dashboard">Provider desk</a><a href="#/admin">Admin panel</a><a href="#/login">Log in</a><a href="#" id="reset-demo">Reset demo</a></div>' +
       '</div>' +
       '<div class="footer-bottom"><span>© ' + new Date().getFullYear() + ' Bharosa — a demo build for local services and trust.</span><span>Surat, Gujarat</span></div>' +
     '</div>';
@@ -969,7 +989,7 @@
       state = JSON.parse(JSON.stringify(window.BHAROSA_SEED));
       save();
       render();
-      toast('Demo data reset to the original seed.', { icon: 'refresh' });
+      toast('Demo reset. Only the three demo logins are left.', { icon: 'refresh' });
     });
   }
 
@@ -1024,7 +1044,7 @@
       state = JSON.parse(JSON.stringify(window.BHAROSA_SEED));
       save();
       render();
-      toast('Demo data reset to the original seed.', { icon: 'refresh' });
+      toast('Demo reset. Only the three demo logins are left.', { icon: 'refresh' });
     }
   });
 
