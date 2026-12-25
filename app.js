@@ -872,14 +872,14 @@
 
     const profileRows = profiles.map(({ p, acct, jobs }) => {
       const cat = category(p.category);
-      const live = jobs.filter((b) => b.status !== 'rejected' && b.status !== 'cancelled').length;
+      const open = jobs.filter((b) => b.status === 'pending' || b.status === 'accepted').length;
       return '<tr>' +
         '<td data-label="Provider"><a class="inline-link" href="#/provider/' + p.id + '">' + esc(p.name) + '</a>' +
           '<div class="tiny muted">' + (p.reviewCount ? p.rating.toFixed(1) + ' stars · ' + p.reviewCount + ' reviews' : 'New profile, no reviews yet') + '</div></td>' +
         '<td data-label="Trade">' + esc(cat ? cat.name : '-') + '</td>' +
         '<td data-label="Area">' + esc((p.areas || []).join(', ')) + '</td>' +
         '<td data-label="Account">' + (acct ? esc(acct.email) : '<span class="tiny muted">No account linked</span>') + '</td>' +
-        '<td data-label="Bookings">' + jobs.length + (jobs.length ? '<div class="tiny muted">' + live + ' live</div>' : '') + '</td>' +
+        '<td data-label="Bookings">' + jobs.length + (jobs.length ? '<div class="tiny muted">' + open + ' open</div>' : '') + '</td>' +
         '<td data-label="Checks">' + (p.verified && p.verified.id && p.verified.police ? 'ID + police done' : 'Pending') + '</td>' +
         '</tr>';
     }).join('');
