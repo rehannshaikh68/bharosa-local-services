@@ -1,5 +1,5 @@
 /* ============================================================
-   Bharosa — starting state
+   Servicewallah — starting state
    Empty on purpose. Nothing here is made up: the only things
    that exist at the start are the three demo logins, the list
    of services and the list of areas. Every provider, review,
@@ -43,9 +43,9 @@
   ];
 
   const users = [
-    { id: 'u-admin', name: 'Bharosa Admin', email: 'admin@bharosa.demo', password: 'admin123', role: 'admin', phone: '', area: 'Surat', joined: D(0) },
-    { id: 'u-customer', name: 'Demo Customer', email: 'aarav@bharosa.demo', password: 'demo123', role: 'customer', phone: '', area: 'Adajan', joined: D(0) },
-    { id: 'u-provider', name: 'Demo Provider', email: 'imran@bharosa.demo', password: 'demo123', role: 'provider', providerId: 'p-demo', phone: '', area: 'Adajan', joined: D(0) }
+    { id: 'u-admin', name: 'Servicewallah Admin', email: 'admin@servicewallah.demo', password: 'admin123', role: 'admin', phone: '', area: 'Surat', joined: D(0) },
+    { id: 'u-customer', name: 'Demo Customer', email: 'aarav@servicewallah.demo', password: 'demo123', role: 'customer', phone: '', area: 'Adajan', joined: D(0) },
+    { id: 'u-provider', name: 'Demo Provider', email: 'imran@servicewallah.demo', password: 'demo123', role: 'provider', providerId: 'p-demo', phone: '', area: 'Adajan', joined: D(0) }
   ];
 
   window.BHAROSA_SEED = {
