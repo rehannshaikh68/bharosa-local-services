@@ -1,5 +1,5 @@
 /* ============================================================
-   Bharosa — app: store, views, router
+   Servicewallah — app: store, views, router
    ============================================================ */
 (function () {
   'use strict';
@@ -86,7 +86,20 @@
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const s = JSON.parse(raw);
-        if (s && s.version === window.BHAROSA_SEED.version) return s;
+        if (s && s.version === window.BHAROSA_SEED.version) {
+          // Keep existing demo data and migrate only the three seeded accounts to the new demo email domain.
+          const legacyDomain = KEY.slice(0, KEY.lastIndexOf('.'));
+          const seededUsers = new Map(window.BHAROSA_SEED.users.map((u) => [u.id, u]));
+          (Array.isArray(s.users) ? s.users : []).forEach((u) => {
+            const seed = seededUsers.get(u.id);
+            if (!seed) return;
+            const oldEmail = seed.email.replace(/@servicewallah\.demo$/i, '@' + legacyDomain);
+            if (u.email === oldEmail) u.email = seed.email;
+            const oldAdminName = legacyDomain.split('.')[0].replace(/^./, (c) => c.toUpperCase()) + ' Admin';
+            if (u.id === 'u-admin' && u.name === oldAdminName) u.name = seed.name;
+          });
+          return s;
+        }
       }
     } catch (e) { /* fall through to seed */ }
     return JSON.parse(JSON.stringify(window.BHAROSA_SEED));
@@ -168,7 +181,7 @@
         rate: 200, rateUnit: 'visit', rating: 0, reviewCount: 0, jobsDone: 0,
         since: new Date().toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }),
         color: '#0E5C4A', verified: { id: false, police: false, skill: false },
-        bio: data.name + ' is new on Bharosa and taking ' + cat.name.toLowerCase() + ' work in ' + area + '. ID and police checks are pending.',
+        bio: data.name + ' is new on Servicewallah and taking ' + cat.name.toLowerCase() + ' work in ' + area + '. ID and police checks are pending.',
         skills: [cat.name], hours: '9:00 am - 8:00 pm, all days',
         services: [{ name: cat.name + ' visit', price: 200, unit: 'per visit' }],
         isNew: true
@@ -304,7 +317,7 @@
           '<div class="mt-2">' +
             (hero.verified.id ? '<div class="hc-line">' + icon('checkCircle') + 'Government ID check done</div>' : '') +
             (hero.verified.police ? '<div class="hc-line">' + icon('checkCircle') + 'Police verification done</div>' : '') +
-            '<div class="hc-line">' + icon('checkCircle') + hero.jobsDone + ' jobs completed on Bharosa</div>' +
+            '<div class="hc-line">' + icon('checkCircle') + hero.jobsDone + ' jobs completed on Servicewallah</div>' +
           '</div>' +
           (heroReview ? '<div class="hero-note">' + icon('star') + '<div><b>"' + esc(heroReview.text.slice(0, 96)) + '…"</b><div class="tiny" style="margin-top:4px;opacity:.8">' + esc(heroReview.by) + ' · ' + heroReview.rating + ' stars</div></div></div>' : '') +
         '</div>'
@@ -382,7 +395,7 @@
           '<div class="row mt-2" style="gap:10px;flex-wrap:wrap"><a class="btn btn-outline" style="background:#fff;color:var(--teal-2);border-color:#fff" href="#/requests">See open requests</a></div>' +
         '</div>' +
         '<div class="cta-note">' +
-          '<div class="tiny" style="color:#B9DED2">Live on Bharosa</div>' +
+          '<div class="tiny" style="color:#B9DED2">Live on Servicewallah</div>' +
           '<div class="row mt-1" style="justify-content:space-between"><span style="color:#D8EDE5">Providers</span><b>' + state.providers.length + '</b></div>' +
           '<div class="row mt-1" style="justify-content:space-between"><span style="color:#D8EDE5">Jobs completed</span><b>' + state.providers.reduce((s, p) => s + p.jobsDone, 0).toLocaleString('en-IN') + '</b></div>' +
           '<div class="row mt-1" style="justify-content:space-between"><span style="color:#D8EDE5">Open requests</span><b>' + openCount + '</b></div>' +
@@ -450,7 +463,7 @@
               ? '<span class="rating-line">' + stars(p.rating) + '<b>' + p.rating.toFixed(1) + '</b><span class="tiny muted">(' + p.reviewCount + ' reviews)</span></span>'
               : '<span class="rating-line"><span class="tiny muted">No reviews yet</span></span>') +
             '<span class="tiny muted">' + p.jobsDone + ' jobs completed</span>' +
-            '<span class="tiny muted">On Bharosa since ' + esc(p.since) + '</span>' +
+            '<span class="tiny muted">On Servicewallah since ' + esc(p.since) + '</span>' +
           '</div></div>' +
         '<div class="row wrap" style="gap:8px"><a class="btn" href="#/book/' + p.id + '">' + icon('calendar') + ' Book now</a>' +
           '<a class="btn btn-outline" href="#/request?cat=' + p.category + '">Post a request</a></div>' +
@@ -464,7 +477,7 @@
             '<div class="skill-chips mt-1">' + p.skills.map((s) => '<span class="skill-chip">' + esc(s) + '</span>').join('') + '</div></div>' +
 
           '<div class="card card-pad"><h3>Verification</h3>' +
-            '<p class="tiny muted mt-1">Checks are done by Bharosa before a badge appears. A provider cannot edit or buy them.</p>' +
+            '<p class="tiny muted mt-1">Checks are done by Servicewallah before a badge appears. A provider cannot edit or buy them.</p>' +
             '<div class="verify-list mt-1">' +
               '<div class="verify-item"><span class="verify-ico" style="background:' + (p.verified.id ? 'var(--green-soft)' : 'var(--paper-2)') + ';color:' + (p.verified.id ? '#1E6B4A' : 'var(--ink-3)') + '">' + icon(p.verified.id ? 'check' : 'clock') + '</span><div style="flex:1"><div class="v-name">Government ID</div><div class="tiny muted">Aadhaar or PAN matched to the account name</div></div>' +
                 (p.verified.id ? '<span class="badge badge-verified">Done</span>' : '<span class="badge">Pending</span>') + '</div>' +
@@ -581,9 +594,9 @@
 
   /* ---------------- accounts: login and signup ---------------- */
   const DEMO_LOGINS = [
-    { role: 'Customer', email: 'aarav@bharosa.demo', pass: 'demo123', icon: 'file', note: 'Books a service and follows its status' },
-    { role: 'Provider', email: 'imran@bharosa.demo', pass: 'demo123', icon: 'hammer', note: 'Accepts or declines the work' },
-    { role: 'Admin', email: 'admin@bharosa.demo', pass: 'admin123', icon: 'shieldCheck', note: 'Sees every booking and its status' }
+    { role: 'Customer', email: 'aarav@servicewallah.demo', pass: 'demo123', icon: 'file', note: 'Books a service and follows its status' },
+    { role: 'Provider', email: 'imran@servicewallah.demo', pass: 'demo123', icon: 'hammer', note: 'Accepts or declines the work' },
+    { role: 'Admin', email: 'admin@servicewallah.demo', pass: 'admin123', icon: 'shieldCheck', note: 'Sees every booking and its status' }
   ];
 
   function authGate(title, text, links) {
@@ -1014,7 +1027,7 @@
         : '<a class="d-link" href="#/login">Log in</a><a class="d-link" href="#/signup">Create account</a>');
 
     topbar.innerHTML = '<div class="container topbar-in">' +
-      '<a class="brand" href="#/"><span class="brand-mark">' + icon('shieldCheck') + '</span><span>Bharosa</span><span class="brand-dot"></span></a>' +
+      '<a class="brand" href="#/"><span class="brand-mark">' + icon('shieldCheck') + '</span><span class="brand-copy"><span class="brand-name">Servicewallah</span><span class="brand-tagline">Har kaam bharose ke saath</span></span><span class="brand-dot"></span></a>' +
       '<nav class="nav">' + nav + '</nav>' +
       '<div class="topbar-right">' + right + '</div>' +
     '</div><div id="drawer" class="drawer hide">' + drawer + '</div>';
@@ -1031,14 +1044,14 @@
   function renderFooter() {
     footer.innerHTML = '<div class="container">' +
       '<div class="footer-grid">' +
-        '<div><a class="brand" href="#/"><span class="brand-mark">' + icon('shieldCheck') + '</span><span>Bharosa</span><span class="brand-dot"></span></a>' +
+        '<div><a class="brand" href="#/"><span class="brand-mark">' + icon('shieldCheck') + '</span><span class="brand-copy"><span class="brand-name">Servicewallah</span><span class="brand-tagline">Har kaam bharose ke saath</span></span><span class="brand-dot"></span></a>' +
           '<p class="small muted mt-2" style="max-width:36ch">Verified local services in Surat. Check the rating and the badges, post the job once, pay after the work.</p>' +
           '<div class="demo-note"><b>Demo build.</b> Only the three demo logins exist to start with. Every provider, request and booking is created by whoever uses the site, and is saved in this browser only. No real payments or documents are involved.</div>' +
         '</div>' +
         '<div><h4>Services</h4>' + state.categories.slice(0, 5).map((c) => '<a href="#/providers?cat=' + c.id + '">' + esc(c.name) + '</a>').join('') + '</div>' +
         '<div><h4>Platform</h4><a href="#/providers">All providers</a><a href="#/requests">Requests</a><a href="#/request">Post a request</a><a href="#/bookings">My bookings</a><a href="#/dashboard">Provider desk</a><a href="#/admin">Admin panel</a><a href="#/login">Log in</a><a href="#" id="reset-demo">Reset demo</a></div>' +
       '</div>' +
-      '<div class="footer-bottom"><span>© ' + new Date().getFullYear() + ' Bharosa — a demo build for local services and trust.</span><span>Surat, Gujarat</span></div>' +
+      '<div class="footer-bottom"><span>© ' + new Date().getFullYear() + ' Servicewallah - a demo build for local services and trust.</span><span>Surat, Gujarat</span></div>' +
     '</div>';
     const reset = document.getElementById('reset-demo');
     if (reset) reset.addEventListener('click', (e) => {
