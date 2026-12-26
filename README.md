@@ -1,6 +1,6 @@
-# bharosa-local-services
+# Servicewallah - Har kaam bharose ke saath
 
-Bharosa - a local services and trust demo for Surat: provider profiles with ratings, reviews and verification checks, a request board, and a booking flow with customer, provider and admin accounts.
+Servicewallah is a local services and trust demo for Surat: provider profiles with ratings, reviews and verification checks, a request board, and a booking flow with customer, provider and admin accounts.
 
 The board starts empty on purpose. Nothing is seeded except the three demo logins, so every provider, request, review and booking you see was created in that browser by whoever used the site.
 
@@ -14,9 +14,9 @@ The board starts empty on purpose. Nothing is seeded except the three demo login
 - `#/bookings` customer bookings, `#/dashboard` provider desk, `#/admin` admin panel
 
 ## Demo accounts
-- customer: aarav@bharosa.demo / demo123
-- provider: imran@bharosa.demo / demo123
-- admin: admin@bharosa.demo / admin123
+- customer: aarav@servicewallah.demo / demo123
+- provider: imran@servicewallah.demo / demo123
+- admin: admin@servicewallah.demo / admin123
 
 The provider demo account owns the only profile that exists at the start (`p-demo`), so the flow can be tried end to end: log in as the customer, book that profile, log in as the provider and accept, then open the admin panel.
 
