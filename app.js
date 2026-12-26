@@ -81,25 +81,25 @@
 
   /* ---------------- store ---------------- */
   const KEY = 'bharosa.demo.v7';
+function migrateBrand(s) {
+    const legacyDomain = KEY.slice(0, KEY.lastIndexOf('.'));
+    const seededUsers = new Map(window.BHAROSA_SEED.users.map((u) => [u.id, u]));
+    (Array.isArray(s.users) ? s.users : []).forEach((u) => {
+      const seed = seededUsers.get(u.id);
+      if (!seed) return;
+      const oldEmail = seed.email.replace(/@servicewallah\.demo$/i, '@' + legacyDomain);
+      if (u.email === oldEmail) u.email = seed.email;
+      const oldAdminName = legacyDomain.split('.')[0].replace(/^./, (c) => c.toUpperCase()) + ' Admin';
+      if (u.id === 'u-admin' && u.name === oldAdminName) u.name = seed.name;
+    });
+    return s;
+  }
   function loadState() {
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const s = JSON.parse(raw);
-        if (s && s.version === window.BHAROSA_SEED.version) {
-          // Keep existing demo data and migrate only the three seeded accounts to the new demo email domain.
-          const legacyDomain = KEY.slice(0, KEY.lastIndexOf('.'));
-          const seededUsers = new Map(window.BHAROSA_SEED.users.map((u) => [u.id, u]));
-          (Array.isArray(s.users) ? s.users : []).forEach((u) => {
-            const seed = seededUsers.get(u.id);
-            if (!seed) return;
-            const oldEmail = seed.email.replace(/@servicewallah\.demo$/i, '@' + legacyDomain);
-            if (u.email === oldEmail) u.email = seed.email;
-            const oldAdminName = legacyDomain.split('.')[0].replace(/^./, (c) => c.toUpperCase()) + ' Admin';
-            if (u.id === 'u-admin' && u.name === oldAdminName) u.name = seed.name;
-          });
-          return s;
-        }
+        if (s && s.version === window.BHAROSA_SEED.version) return migrateBrand(s);
       }
     } catch (e) { /* fall through to seed */ }
     return JSON.parse(JSON.stringify(window.BHAROSA_SEED));
@@ -126,6 +126,7 @@
       /* Another tab may be logged in as someone else. Take its data, but keep
          this tab's own session so the panel does not flip roles under you. */
       const mine = state.session;
+      migrateBrand(s);
       state = s;
       if (mine) state.session = mine;
       lastRaw = raw;
