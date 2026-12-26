@@ -1,5 +1,5 @@
 /* ============================================================
-   Bharosa — verified local services
+   Servicewallah - Har kaam bharose ke saath
    ============================================================ */
 
 :root{
@@ -97,6 +97,10 @@ ul{margin:0;padding:0;list-style:none}
 .topbar-in{display:flex;align-items:center;gap:18px;height:66px}
 .brand{display:inline-flex;align-items:center;gap:9px;font-family:var(--display);font-weight:800;font-size:1.16rem;color:var(--ink);letter-spacing:-.03em}
 .brand:hover{text-decoration:none}
+.brand-copy{display:flex;flex-direction:column;gap:2px;line-height:1}
+.brand-name{font-family:var(--display);font-size:1.05rem;font-weight:800}
+.brand-tagline{font:600 .59rem/1.1 var(--sans);letter-spacing:0;color:var(--ink-2);white-space:nowrap}
+.brand-tagline::before{content:"- "}
 .brand-mark{width:30px;height:30px;border-radius:9px;background:var(--teal);display:grid;place-items:center;flex:none;color:#fff}
 .brand-mark svg{width:18px;height:18px}
 .brand-dot{width:5px;height:5px;border-radius:50%;background:var(--amber);margin-left:1px;transform:translateY(6px)}
