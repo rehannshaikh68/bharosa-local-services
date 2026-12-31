@@ -117,12 +117,21 @@ function migrateBrand(s) {
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* ignore quota */ }
     return s;
   }
+  /* The categories, the rate card and the area list belong to the platform,
+     not to whoever's browser this is, so a saved state always takes the
+     current lists from the seed. A provider keeps its own profile. */
+  function syncPlatformLists(s) {
+    if (!s) return s;
+    s.categories = JSON.parse(JSON.stringify(window.BHAROSA_SEED.categories));
+    s.areas = JSON.parse(JSON.stringify(window.BHAROSA_SEED.areas));
+    return s;
+  }
   function loadState() {
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const s = JSON.parse(raw);
-        if (s && s.version === window.BHAROSA_SEED.version) return stripDemo(migrateBrand(s));
+        if (s && s.version === window.BHAROSA_SEED.version) return syncPlatformLists(stripDemo(migrateBrand(s)));
       }
     } catch (e) { /* fall through to seed */ }
     return JSON.parse(JSON.stringify(window.BHAROSA_SEED));
@@ -138,6 +147,9 @@ function migrateBrand(s) {
       lastRaw = raw;
     } catch (e) { /* ignore quota */ }
   };
+  /* Write once on load so a migrated state (demo records removed, current
+     categories and rates) is what this browser keeps from now on. */
+  save();
   /* Re-read what this browser has saved. A tab can sit open while another tab
      (or an earlier visit) saves a new account or booking, so the panel and the
      lists must never render an older copy than the one on disk. */
@@ -153,6 +165,7 @@ function migrateBrand(s) {
       const mine = state.session;
       migrateBrand(s);
       stripDemo(s);
+      syncPlatformLists(s);
       state = s;
       if (mine) state.session = mine;
       lastRaw = raw;
