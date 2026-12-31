@@ -75,7 +75,8 @@
     lock: '<rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
     file: '<path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7l-4-4Z"/><path d="M14 3v4h4"/>',
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
-    refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/>'
+    refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/>',
+    scissors: '<circle cx="6" cy="6" r="2.4"/><circle cx="6" cy="18" r="2.4"/><path d="M20 4 8.6 15.4M20 20 8.6 8.6"/>'
   };
   const icon = (name) => '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (P[name] || P.info) + '</svg>';
 
@@ -94,18 +95,42 @@ function migrateBrand(s) {
     });
     return s;
   }
+  /* Earlier versions shipped three demo logins and a demo provider profile.
+     A browser that saved that seed still holds them, so drop those records
+     once and keep everything the person made themselves. */
+  const DEMO_USER_IDS = ['u-customer', 'u-provider'];
+  const DEMO_PROVIDER_IDS = ['p-demo'];
+  function stripDemo(s) {
+    if (!s || !Array.isArray(s.users)) return s;
+    const demoUsers = new Set(DEMO_USER_IDS);
+    const demoProviders = new Set(DEMO_PROVIDER_IDS);
+    const hasDemo = s.users.some((u) => demoUsers.has(u.id)) ||
+      (Array.isArray(s.providers) && s.providers.some((p) => demoProviders.has(p.id)));
+    if (!hasDemo) return s;
+    s.users = s.users.filter((u) => !demoUsers.has(u.id));
+    s.providers = (Array.isArray(s.providers) ? s.providers : []).filter((p) => !demoProviders.has(p.id));
+    s.bookings = (Array.isArray(s.bookings) ? s.bookings : []).filter((b) => !demoProviders.has(b.providerId) && !demoUsers.has(b.customerId));
+    s.requests = (Array.isArray(s.requests) ? s.requests : []).filter((r) => !demoUsers.has(r.customerId));
+    s.reviews = (Array.isArray(s.reviews) ? s.reviews : []).filter((r) => !demoProviders.has(r.providerId));
+    if (s.session && demoUsers.has(s.session)) s.session = null;
+    /* Write the cleaned state back so the demo records do not come back on the next load. */
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* ignore quota */ }
+    return s;
+  }
   function loadState() {
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const s = JSON.parse(raw);
-        if (s && s.version === window.BHAROSA_SEED.version) return migrateBrand(s);
+        if (s && s.version === window.BHAROSA_SEED.version) return stripDemo(migrateBrand(s));
       }
     } catch (e) { /* fall through to seed */ }
     return JSON.parse(JSON.stringify(window.BHAROSA_SEED));
   }
   let state = loadState();
-  let lastRaw = null;
+  /* Remember what this tab loaded, so the first focus does not look like
+     another tab saving something and re-render under the person's finger. */
+  let lastRaw = (() => { try { return localStorage.getItem(KEY); } catch (e) { return null; } })();
   const save = () => {
     try {
       const raw = JSON.stringify(state);
@@ -127,6 +152,7 @@ function migrateBrand(s) {
          this tab's own session so the panel does not flip roles under you. */
       const mine = state.session;
       migrateBrand(s);
+      stripDemo(s);
       state = s;
       if (mine) state.session = mine;
       lastRaw = raw;
@@ -300,6 +326,29 @@ function migrateBrand(s) {
       '</div>';
   }
 
+  /* ---------------- rate card ---------------- */
+  const visitLabel = (c) => (c.visit ? 'Visiting charge ' + money(c.visit) : (c.visitNote || 'No visiting charge'));
+  const cheapestRate = (c) => (c.rates || []).reduce((min, r) => Math.min(min, r.price), Infinity);
+  const fromLabel = (c) => {
+    const lo = cheapestRate(c);
+    return (isFinite(lo) ? 'From ' + money(lo) : 'Ask for a quote') + (c.visit ? ' · visit ' + money(c.visit) : ' · ' + (c.visitNote || 'free visit'));
+  };
+  function rateCardMini(c) {
+    return '<div class="card card-pad">' +
+      '<div class="rate-head"><h3>' + esc(c.name) + '</h3><span class="badge">' + esc(visitLabel(c)) + '</span></div>' +
+      '<div class="mt-1">' + (c.rates || []).slice(0, 3).map((r) => '<div class="rate-row"><span>' + esc(r.name) + '</span><b>' + money(r.price) + '</b></div>').join('') + '</div>' +
+      '<a class="inline-link mt-1" href="#/rates?cat=' + c.id + '">All ' + esc(c.name.toLowerCase()) + ' rates ' + icon('arrowRight') + '</a>' +
+      '</div>';
+  }
+  function rateCardFull(c) {
+    return '<div class="card card-pad">' +
+      '<div class="rate-head"><h3>' + esc(c.name) + '</h3><span class="badge badge-verified">' + esc(visitLabel(c)) + '</span></div>' +
+      '<p class="tiny muted mt-1">' + (c.visit ? 'The visiting charge is adjusted in the final bill.' : 'Nothing is charged for the visit.') + '</p>' +
+      '<div class="mt-1">' + (c.rates || []).map((r) => '<div class="rate-row"><span>' + esc(r.name) + '</span><b>' + money(r.price) + '</b></div>').join('') + '</div>' +
+      '<a class="btn btn-sm btn-outline mt-2" href="#/providers?cat=' + c.id + '">Providers for ' + esc(c.name) + '</a>' +
+      '</div>';
+  }
+
   /* ---------------- views ---------------- */
   function home() {
     const rated = state.providers.filter((p) => p.reviewCount > 0);
@@ -358,16 +407,24 @@ function migrateBrand(s) {
           '<div class="trust-chip">' + icon('star') + 'Reviews from real jobs</div>' +
           '<div class="trust-chip">' + icon('lock') + 'Pay after the work</div>' +
         '</div>' +
+        '<div class="chip-row mt-3">' + state.categories.slice(0, 5).map((c) => '<a class="chip" href="#/providers?cat=' + c.id + '">' + esc(c.name) + '</a>').join('') +
+          '<a class="chip" href="#/rates">Rate card ' + icon('arrowRight') + '</a></div>' +
       '</div>' +
       '<div>' + heroCard + '</div>' +
     '</div></div></section>' +
 
     '<section class="section tight"><div class="container">' +
-      '<div class="section-head"><div><div class="eyebrow">Browse</div><h2>Local services in Surat</h2></div>' +
+      '<div class="section-head"><div><div class="eyebrow">Categories</div><h2>What do you need done?</h2><p class="lead mt-1">Pick the work, see the rate, then book a provider.</p></div>' +
         '<a class="inline-link" href="#/providers">All providers ' + icon('arrowRight') + '</a></div>' +
       '<div class="cat-grid">' + state.categories.map((c) =>
-        '<a class="cat" href="#/providers?cat=' + c.id + '"><span class="cat-ico">' + icon(c.icon) + '</span><b>' + esc(c.name) + '</b><span>' + esc(c.blurb) + '</span></a>'
+        '<a class="cat" href="#/providers?cat=' + c.id + '"><span class="cat-ico">' + icon(c.icon) + '</span><b>' + esc(c.name) + '</b><span>' + esc(c.blurb) + '</span><span class="cat-price">' + esc(fromLabel(c)) + '</span></a>'
       ).join('') + '</div>' +
+    '</div></section>' +
+
+    '<section class="section tight"><div class="container">' +
+      '<div class="section-head"><div><div class="eyebrow">Rate card</div><h2>The rate before you book</h2><p class="lead mt-1">Visiting charge and the standard rate for the common jobs, printed up front. No hidden charges at the door.</p></div>' +
+        '<a class="inline-link" href="#/rates">Full rate card ' + icon('arrowRight') + '</a></div>' +
+      '<div class="rate-card-grid">' + ['ac', 'plumber', 'electrician', 'salon', 'cleaning', 'appliance'].map((id) => category(id)).filter(Boolean).map(rateCardMini).join('') + '</div>' +
     '</div></section>' +
 
     '<section class="section"><div class="container">' +
@@ -403,6 +460,21 @@ function migrateBrand(s) {
         '</div>' +
       '</div>' +
     '</div></section>';
+  }
+
+  function ratesView(params) {
+    const only = params.cat || '';
+    const list = only ? state.categories.filter((c) => c.id === only) : state.categories;
+    return '<section class="section tight"><div class="container">' +
+      '<div class="breadcrumb"><a href="#/">Home</a>' + icon('chevronRight') + '<span>Rate card</span></div>' +
+      '<div class="section-head"><div><div class="eyebrow">No hidden charges</div><h1 style="font-size:clamp(1.65rem,3.3vw,2.3rem)">Rate card</h1>' +
+        '<p class="lead mt-1">Every service with its visiting charge and the standard rate for the common jobs. The provider confirms the final amount before starting, and parts are billed only with your approval.</p></div>' +
+        '<a class="btn btn-outline" href="#/providers">Browse providers</a></div>' +
+      '<div class="chip-row mt-2"><a class="chip' + (!only ? ' on' : '') + '" href="#/rates">All services</a>' +
+        state.categories.map((c) => '<a class="chip' + (only === c.id ? ' on' : '') + '" href="#/rates?cat=' + c.id + '">' + esc(c.name) + '</a>').join('') + '</div>' +
+      '<div class="rate-card-grid mt-3">' + list.map(rateCardFull).join('') + '</div>' +
+      '<p class="tiny muted mt-3">Rates are indicative for Surat. Extra parts, ladder work above the first floor or shifting beyond the city are quoted before the job starts.</p>' +
+      '</div></section>';
   }
 
   function providersView(params) {
@@ -491,6 +563,11 @@ function migrateBrand(s) {
           '<div class="card card-pad"><h3>Services and rates</h3>' +
             '<div class="mt-1">' + p.services.map((s) => '<div class="rate-row"><span>' + esc(s.name) + '</span><b>' + money(s.price) + ' <span class="tiny muted">' + esc(s.unit) + '</span></b></div>').join('') + '</div>' +
             '<p class="tiny muted mt-2">The final amount is confirmed with the provider before work starts. Parts are billed only with your approval.</p></div>' +
+
+          '<div class="card card-pad"><h3>' + esc(cat.name) + ' rate card</h3>' +
+            '<p class="tiny muted mt-1">' + esc(visitLabel(cat)) + (cat.visit ? ', adjusted in the final bill.' : '.') + ' Standard rates for this work:</p>' +
+            '<div class="mt-1">' + (cat.rates || []).map((r) => '<div class="rate-row"><span>' + esc(r.name) + '</span><b>' + money(r.price) + '</b></div>').join('') + '</div>' +
+            '<a class="inline-link mt-1" href="#/rates?cat=' + cat.id + '">Full rate card ' + icon('arrowRight') + '</a></div>' +
 
           '<div class="card card-pad">' +
             '<div class="row" style="justify-content:space-between;align-items:flex-start;gap:16px">' +
@@ -594,12 +671,6 @@ function migrateBrand(s) {
   }
 
   /* ---------------- accounts: login and signup ---------------- */
-  const DEMO_LOGINS = [
-    { role: 'Customer', email: 'aarav@servicewallah.demo', pass: 'demo123', icon: 'file', note: 'Books a service and follows its status' },
-    { role: 'Provider', email: 'imran@servicewallah.demo', pass: 'demo123', icon: 'hammer', note: 'Accepts or declines the work' },
-    { role: 'Admin', email: 'admin@servicewallah.demo', pass: 'admin123', icon: 'shieldCheck', note: 'Sees every booking and its status' }
-  ];
-
   function authGate(title, text, links) {
     return '<section class="section tight"><div class="container narrow"><div class="card pad-lg gate">' +
       '<span class="gate-ico">' + icon('lock') + '</span>' +
@@ -627,33 +698,26 @@ function migrateBrand(s) {
     const q = next ? '?next=' + encodeURIComponent(next) : '';
     return '<section class="section tight"><div class="container narrow">' +
       '<div class="breadcrumb"><a href="#/">Home</a>' + icon('chevronRight') + '<span>Log in</span></div>' +
-      '<div class="auth-grid">' +
-        '<form class="card pad-lg" id="login-form" data-next="' + esc(next) + '" novalidate>' +
-          '<div class="eyebrow">Welcome back</div>' +
-          '<h1 class="auth-h1">Log in</h1>' +
-          '<p class="small muted mt-1">One login for all three roles. The account decides which dashboard opens.</p>' +
-          '<div class="field mt-3" data-field="email"><label for="l-email">Email</label>' +
-            '<input class="input" id="l-email" name="email" type="email" autocomplete="username" placeholder="you@example.com">' +
-            '<div class="err">Enter a valid email address.</div></div>' +
-          '<div class="field" data-field="password"><label for="l-pass">Password</label>' +
-            '<input class="input" id="l-pass" name="password" type="password" autocomplete="current-password" placeholder="Your password">' +
-            '<div class="err">Enter your password.</div></div>' +
-          '<div class="banner banner-bad hide" id="auth-error"></div>' +
-          '<button class="btn btn-lg btn-block" type="submit">Log in</button>' +
-          '<p class="small muted center mt-2">New here? <a class="inline-link" href="#/signup' + q + '">Create an account</a></p>' +
-        '</form>' +
-        '<aside class="card card-pad demo-card">' +
-          '<h3>Demo accounts</h3>' +
-          '<p class="tiny muted mt-1">Tap one to fill the form, then press Log in.</p>' +
-          '<div class="demo-list mt-2">' +
-            DEMO_LOGINS.map((d) => '<button type="button" class="demo-row" data-email="' + d.email + '" data-pass="' + d.pass + '">' +
-              '<span class="demo-ico">' + icon(d.icon) + '</span>' +
-              '<span class="demo-txt"><b>' + d.role + '</b><span class="demo-mail">' + d.email + '</span><span class="tiny muted">' + d.note + '</span></span>' +
-              '<span class="demo-use">Use</span></button>').join('') +
-          '</div>' +
-          '<div class="demo-note">' + icon('lock') + ' Demo only. Accounts, bookings and posts live in this browser, nothing is sent to a server.</div>' +
-        '</aside>' +
-      '</div></div></section>';
+      '<form class="card pad-lg" id="login-form" data-next="' + esc(next) + '" novalidate>' +
+        '<div class="eyebrow">Welcome back</div>' +
+        '<h1 class="auth-h1">Log in</h1>' +
+        '<p class="small muted mt-1">Customer or provider, pick one and log in. The account decides which dashboard opens.</p>' +
+        '<div class="role-choice mt-3">' +
+          '<label class="role-opt"><input type="radio" name="role" value="customer" checked>' +
+            '<span class="role-opt-in"><b>Customer</b><span>Book a service from a provider</span></span></label>' +
+          '<label class="role-opt"><input type="radio" name="role" value="provider">' +
+            '<span class="role-opt-in"><b>Provider</b><span>Get bookings and accept the work</span></span></label>' +
+        '</div>' +
+        '<div class="field mt-3" data-field="email"><label for="l-email">Email</label>' +
+          '<input class="input" id="l-email" name="email" type="email" autocomplete="username" placeholder="you@example.com">' +
+          '<div class="err">Enter a valid email address.</div></div>' +
+        '<div class="field" data-field="password"><label for="l-pass">Password</label>' +
+          '<input class="input" id="l-pass" name="password" type="password" autocomplete="current-password" placeholder="Your password">' +
+          '<div class="err">Enter your password.</div></div>' +
+        '<div class="banner banner-bad hide" id="auth-error"></div>' +
+        '<button class="btn btn-lg btn-block" type="submit">Log in</button>' +
+        '<p class="small muted center mt-2">New here? <a class="inline-link" href="#/signup' + q + '">Create an account</a></p>' +
+      '</form></div></section>';
   }
 
   function signupView(params) {
@@ -940,7 +1004,7 @@ function migrateBrand(s) {
 
       '<div class="grid-2 mt-3">' +
         '<div class="card card-pad"><h3>Accounts</h3>' +
-          '<p class="tiny muted mt-1">' + customers.length + (customers.length === 1 ? ' customer' : ' customers') + ', ' + providers.length + (providers.length === 1 ? ' provider account' : ' provider accounts') + ', 1 admin. Passwords are demo-only and never checked on a server.</p>' +
+          '<p class="tiny muted mt-1">' + customers.length + (customers.length === 1 ? ' customer' : ' customers') + ', ' + providers.length + (providers.length === 1 ? ' provider account' : ' provider accounts') + '. Passwords are saved in this browser only and never checked on a server.</p>' +
           '<div class="table-wrap mt-2"><table class="table compact"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Area</th></tr></thead><tbody>' + userRows + '</tbody></table></div>' +
         '</div>' +
         '<div class="card card-pad"><h3>How a booking moves</h3>' +
@@ -951,7 +1015,7 @@ function migrateBrand(s) {
           '</ol>' +
           '<div class="divider"></div>' +
           '<p class="tiny muted">Demo build: accounts, requests and bookings are saved in this browser only, nothing is sent to a server. No real payments or documents are involved.</p>' +
-          '<button class="btn btn-sm btn-outline mt-2" id="reset-demo-2">' + icon('refresh') + ' Reset demo (clears everything)</button>' +
+          '<button class="btn btn-sm btn-outline mt-2" id="reset-demo-2">' + icon('refresh') + ' Clear all data</button>' +
         '</div>' +
       '</div>' +
       '</div></section>';
@@ -977,6 +1041,7 @@ function migrateBrand(s) {
     if (parts[0] === 'provider' && parts[1]) return { view: (p) => providerView(parts[1], p), key: 'providers' };
     if (parts[0] === 'request') return { view: requestView, key: 'request' };
     if (parts[0] === 'requests') return { view: requestsView, key: 'requests' };
+    if (parts[0] === 'rates') return { view: ratesView, key: 'rates' };
     if (parts[0] === 'login') return { view: loginView, key: 'login' };
     if (parts[0] === 'signup') return { view: signupView, key: 'login' };
     if (parts[0] === 'book' && parts[1]) return { view: () => bookingView(parts[1]), key: 'bookings' };
@@ -1006,6 +1071,7 @@ function migrateBrand(s) {
     const nav = [
       ['#/', 'Services', 'home'],
       ['#/providers', 'Providers', 'providers'],
+      ['#/rates', 'Rate card', 'rates'],
       ['#/requests', 'Requests', 'requests']
     ].map(([href, text, key]) => '<a href="' + href + '" class="' + (active === key ? 'active' : '') + '">' + text + '</a>').join('') +
       (u ? '<a href="' + home + '" class="' + roleActive + '">' + label + '</a>' : '');
@@ -1022,6 +1088,7 @@ function migrateBrand(s) {
     const drawer = '<a class="d-link" href="#/">Services</a>' +
       '<a class="d-link" href="#/providers">Providers</a>' +
       '<a class="d-link" href="#/requests">Requests</a>' +
+      '<a class="d-link" href="#/rates">Rate card</a>' +
       '<a class="d-link" href="#/request">Post a request</a>' +
       '<a class="d-link" href="' + home + '">' + label + '</a>' +
       (u ? '<button class="d-link d-logout" id="logout-btn-2">Log out (' + esc(u.name) + ')</button>'
@@ -1047,10 +1114,10 @@ function migrateBrand(s) {
       '<div class="footer-grid">' +
         '<div><a class="brand" href="#/"><span class="brand-mark">' + icon('shieldCheck') + '</span><span class="brand-copy"><span class="brand-name">Servicewallah</span><span class="brand-tagline">Har kaam bharose ke saath</span></span><span class="brand-dot"></span></a>' +
           '<p class="small muted mt-2" style="max-width:36ch">Verified local services in Surat. Check the rating and the badges, post the job once, pay after the work.</p>' +
-          '<div class="demo-note"><b>Demo build.</b> Only the three demo logins exist to start with. Every provider, request and booking is created by whoever uses the site, and is saved in this browser only. No real payments or documents are involved.</div>' +
+          '<div class="demo-note"><b>Demo build.</b> The site starts empty. Every account, provider, request and booking is created by whoever uses it, and is saved in this browser only. No real payments or documents are involved.</div>' +
         '</div>' +
         '<div><h4>Services</h4>' + state.categories.slice(0, 5).map((c) => '<a href="#/providers?cat=' + c.id + '">' + esc(c.name) + '</a>').join('') + '</div>' +
-        '<div><h4>Platform</h4><a href="#/providers">All providers</a><a href="#/requests">Requests</a><a href="#/request">Post a request</a><a href="#/bookings">My bookings</a><a href="#/dashboard">Provider desk</a><a href="#/admin">Admin panel</a><a href="#/login">Log in</a><a href="#" id="reset-demo">Reset demo</a></div>' +
+        '<div><h4>Platform</h4><a href="#/providers">All providers</a><a href="#/rates">Rate card</a><a href="#/requests">Requests</a><a href="#/request">Post a request</a><a href="#/bookings">My bookings</a><a href="#/dashboard">Provider desk</a><a href="#/admin">Admin panel</a><a href="#/login">Log in</a><a href="#" id="reset-demo">Clear all data</a></div>' +
       '</div>' +
       '<div class="footer-bottom"><span>© ' + new Date().getFullYear() + ' Servicewallah - a demo build for local services and trust.</span><span>Surat, Gujarat</span></div>' +
     '</div>';
@@ -1060,7 +1127,7 @@ function migrateBrand(s) {
       state = JSON.parse(JSON.stringify(window.BHAROSA_SEED));
       save();
       render();
-      toast('Demo reset. Only the three demo logins are left.', { icon: 'refresh' });
+      toast('All data cleared. The site is back to a clean start.', { icon: 'refresh' });
     });
   }
 
@@ -1072,21 +1139,6 @@ function migrateBrand(s) {
       const on = form.dataset.verified === '1';
       form.dataset.verified = on ? '' : '1';
       btn.classList.toggle('on', !on);
-    }
-
-    const fill = e.target.closest('[data-email]');
-    if (fill) {
-      const form = document.getElementById('login-form');
-      if (form) {
-        form.querySelector('[name="email"]').value = fill.dataset.email;
-        form.querySelector('[name="password"]').value = fill.dataset.pass;
-        form.querySelectorAll('.field.error').forEach((f) => f.classList.remove('error'));
-        const box = form.querySelector('#auth-error');
-        if (box) box.classList.add('hide');
-        form.querySelector('[name="password"]').focus();
-        toast('Filled the ' + fill.dataset.email + ' login. Press Log in.', { icon: 'checkCircle' });
-      }
-      return;
     }
 
     const action = e.target.closest('[data-book-action]');
@@ -1122,7 +1174,7 @@ function migrateBrand(s) {
       state = JSON.parse(JSON.stringify(window.BHAROSA_SEED));
       save();
       render();
-      toast('Demo reset. Only the three demo logins are left.', { icon: 'refresh' });
+      toast('All data cleared. The site is back to a clean start.', { icon: 'refresh' });
     }
   });
 
@@ -1188,7 +1240,16 @@ function migrateBrand(s) {
       if (!ok) return;
       const u = login(email, pass);
       if (!u) {
-        authError(form, 'That email and password do not match an account. Try a demo account from the list.');
+        authError(form, 'That email and password do not match an account.');
+        return;
+      }
+      const picked = form.querySelector('input[name="role"]:checked');
+      const wantRole = picked ? picked.value : 'customer';
+      if (u.role !== 'admin' && u.role !== wantRole) {
+        logout();
+        authError(form, u.role === 'provider'
+          ? 'That is a provider account. Choose Provider above, then log in again.'
+          : 'That is a customer account. Choose Customer above, then log in again.');
         return;
       }
       toast('Logged in as ' + u.name + ' (' + u.role + ').', { icon: 'checkCircle' });

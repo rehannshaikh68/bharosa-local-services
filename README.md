@@ -1,23 +1,25 @@
 # Servicewallah - Har kaam bharose ke saath
 
-Servicewallah is a local services and trust demo for Surat: provider profiles with ratings, reviews and verification checks, a request board, and a booking flow with customer, provider and admin accounts.
+Servicewallah is a local services and trust demo for Surat: provider profiles with ratings, reviews and verification checks, a request board, and a booking flow with customer and provider accounts plus an admin panel.
 
-The board starts empty on purpose. Nothing is seeded except the three demo logins, so every provider, request, review and booking you see was created in that browser by whoever used the site.
+The site starts empty on purpose. There are no demo providers, customers, reviews, requests or bookings in the code, so every profile and booking you see was created in that browser by whoever used the site. The only things the code ships with are the service categories, the area list and one admin login.
 
 ## Pages
 - `#/` home with services and provider profiles
 - `#/providers` provider list with filters
-- `#/provider/p-demo` provider profile with rating, reviews and verification checks
+- `#/provider/<id>` provider profile with rating, reviews and verification checks
 - `#/request` post a request, `#/requests` request board
-- `#/login` and `#/signup` accounts (customer, provider, admin)
-- `#/book/p-demo` book a provider
-- `#/bookings` customer bookings, `#/dashboard` provider desk, `#/admin` admin panel
+- `#/login` and `#/signup` accounts (customer or provider)
+- `#/book/<id>` book a provider
+- `#/bookings` customer bookings, `#/dashboard` provider desk
+- `#/admin` admin panel (admin account only)
 
-## Demo accounts
-- customer: aarav@servicewallah.demo / demo123
-- provider: imran@servicewallah.demo / demo123
-- admin: admin@servicewallah.demo / admin123
+## Getting started
+1. Open `#/signup` and create a provider account (choose the Provider role).
+2. Open `#/signup` again in a private window and create a customer account.
+3. Log in as the customer, open the provider profile and book it.
+4. Log in as the provider to accept the booking; it then shows in the admin panel.
 
-The provider demo account owns the only profile that exists at the start (`p-demo`), so the flow can be tried end to end: log in as the customer, book that profile, log in as the provider and accept, then open the admin panel.
+The login page offers only Customer and Provider. The admin panel is not listed there: sign in with the admin account (`admin@servicewallah.demo` / `admin123`) and the admin panel opens at `#/admin`.
 
 Everything is stored in the browser's localStorage. No backend, no real payments.

@@ -1,51 +1,133 @@
 /* ============================================================
    Servicewallah — starting state
-   Empty on purpose. Nothing here is made up: the only things
-   that exist at the start are the three demo logins, the list
-   of services and the list of areas. Every provider, review,
-   request and booking is created by whoever uses the site, and
+   Empty on purpose. There are no demo providers, customers,
+   reviews, requests or bookings here. Every profile, account
+   and booking on the site was created by whoever used it, and
    is saved in that browser only.
+   The categories, the areas and the rate card are the platform's
+   own lists: each category carries its visiting charge and the
+   standard rate for the common jobs, so the price is visible
+   before anyone books.
    ============================================================ */
 (function () {
   const D = (days) => new Date(Date.now() - days * 86400000).toISOString();
 
   const categories = [
-    { id: 'electrician', name: 'Electrician', blurb: 'Wiring, fittings, faults', icon: 'bolt' },
-    { id: 'plumber', name: 'Plumber', blurb: 'Leaks, taps, geysers', icon: 'drop' },
-    { id: 'ac', name: 'AC service', blurb: 'Service, gas, install', icon: 'snow' },
-    { id: 'cleaning', name: 'Home cleaning', blurb: 'Deep clean, sofa, kitchen', icon: 'spark' },
-    { id: 'tutor', name: 'Tutor', blurb: 'Maths, science, coding', icon: 'book' },
-    { id: 'carpenter', name: 'Carpenter', blurb: 'Furniture, doors, repair', icon: 'hammer' },
-    { id: 'painter', name: 'Painter', blurb: 'Rooms, texture, touch-up', icon: 'brush' },
-    { id: 'appliance', name: 'Appliance repair', blurb: 'Fridge, washing machine', icon: 'washer' },
-    { id: 'pest', name: 'Pest control', blurb: 'Cockroach, termite', icon: 'bug' },
-    { id: 'packers', name: 'Packers & movers', blurb: 'Shift, pack, load', icon: 'box' }
+    {
+      id: 'electrician', name: 'Electrician', blurb: 'Wiring, fittings, faults', icon: 'bolt', visit: 199,
+      rates: [
+        { name: 'Switch / socket replacement', price: 149 },
+        { name: 'Fan installation', price: 249 },
+        { name: 'MCB replacement', price: 299 },
+        { name: 'Wiring, per point', price: 350 },
+        { name: 'Inverter repair', price: 499 }
+      ]
+    },
+    {
+      id: 'plumber', name: 'Plumbing', blurb: 'Leaks, taps, geysers', icon: 'drop', visit: 199,
+      rates: [
+        { name: 'Tap repair', price: 149 },
+        { name: 'Leak fix', price: 249 },
+        { name: 'Toilet repair', price: 349 },
+        { name: 'Geyser installation', price: 499 },
+        { name: 'New pipeline, per point', price: 450 }
+      ]
+    },
+    {
+      id: 'ac', name: 'AC repair', blurb: 'Service, gas, install', icon: 'snow', visit: 299,
+      rates: [
+        { name: 'Service, split AC', price: 499 },
+        { name: 'Gas refill', price: 2500 },
+        { name: 'Installation', price: 1499 },
+        { name: 'Uninstall', price: 499 },
+        { name: 'PCB repair', price: 1200 }
+      ]
+    },
+    {
+      id: 'cleaning', name: 'Cleaning', blurb: 'Deep clean, sofa, kitchen', icon: 'spark', visit: 0, visitNote: 'Free estimate',
+      rates: [
+        { name: 'Full home deep clean, 2BHK', price: 2499 },
+        { name: 'Full home deep clean, 3BHK', price: 3499 },
+        { name: 'Sofa cleaning, per seat', price: 599 },
+        { name: 'Kitchen deep clean', price: 899 },
+        { name: 'Bathroom deep clean', price: 499 }
+      ]
+    },
+    {
+      id: 'salon', name: 'Salon', blurb: 'Haircut, facial, waxing', icon: 'scissors', visit: 99,
+      rates: [
+        { name: 'Haircut, men', price: 249 },
+        { name: 'Shave', price: 149 },
+        { name: 'Facial', price: 599 },
+        { name: 'Pedicure', price: 499 },
+        { name: 'Waxing, full arms and legs', price: 699 },
+        { name: 'Bridal makeup', price: 4999 }
+      ]
+    },
+    {
+      id: 'tutor', name: 'Tutor', blurb: 'Maths, science, coding', icon: 'book', visit: 0, visitNote: 'Free first class',
+      rates: [
+        { name: 'Home tuition, per month', price: 2000 },
+        { name: 'Group batch, per month', price: 1200 },
+        { name: 'Spoken English, per month', price: 2500 }
+      ]
+    },
+    {
+      id: 'carpenter', name: 'Carpenter', blurb: 'Furniture, doors, repair', icon: 'hammer', visit: 199,
+      rates: [
+        { name: 'Door repair', price: 349 },
+        { name: 'Furniture assembly', price: 499 },
+        { name: 'Drawer channel fitting', price: 299 },
+        { name: 'Modular kitchen, per ft', price: 1200 }
+      ]
+    },
+    {
+      id: 'painter', name: 'Painter', blurb: 'Rooms, texture, touch-up', icon: 'brush', visit: 0, visitNote: 'Free estimate',
+      rates: [
+        { name: 'Single room painting', price: 2500 },
+        { name: 'Touch-up', price: 899 },
+        { name: 'Texture, per sq ft', price: 45 },
+        { name: '2BHK whitewash', price: 4999 }
+      ]
+    },
+    {
+      id: 'appliance', name: 'Appliance repair', blurb: 'Fridge, washing machine', icon: 'washer', visit: 249,
+      rates: [
+        { name: 'Washing machine service', price: 499 },
+        { name: 'Fridge repair', price: 599 },
+        { name: 'Microwave repair', price: 499 },
+        { name: 'Gas stove service', price: 299 }
+      ]
+    },
+    {
+      id: 'pest', name: 'Pest control', blurb: 'Cockroach, termite', icon: 'bug', visit: 0, visitNote: 'Free inspection',
+      rates: [
+        { name: 'Cockroach treatment', price: 899 },
+        { name: 'Termite treatment, per sq ft', price: 12 },
+        { name: 'Bed bug treatment', price: 1299 },
+        { name: 'Rodent control', price: 999 }
+      ]
+    },
+    {
+      id: 'packers', name: 'Packers & movers', blurb: 'Shift, pack, load', icon: 'box', visit: 0, visitNote: 'Free survey',
+      rates: [
+        { name: '1BHK shifting', price: 4999 },
+        { name: '2BHK shifting', price: 7999 },
+        { name: '3BHK shifting', price: 10999 },
+        { name: 'Single item', price: 1499 }
+      ]
+    }
   ];
 
   const areas = ['Adajan', 'Vesu', 'Pal', 'Piplod', 'City Light', 'Katargam', 'Varachha', 'Rander', 'Athwa', 'Bhatar'];
 
-  /* The only profile that exists at the start belongs to the demo
-     provider login, so the booking flow can be tried end to end.
-     It is empty on purpose: no reviews, no completed jobs, no checks. */
-  const providers = [
-    {
-      id: 'p-demo', name: 'Demo Provider', category: 'electrician', areas: ['Adajan'],
-      rate: 200, rateUnit: 'visit', rating: 0, reviewCount: 0, jobsDone: 0, since: 'Dec 2026', color: '#0E5C4A',
-      verified: { id: false, police: false, skill: false },
-      bio: 'This is the demo provider account, and this profile is empty on purpose. No reviews, no completed jobs and no verification yet. Log in as the provider to accept a booking, or register your own provider account for a profile of your own.',
-      skills: ['Electrical work'],
-      hours: '9:00 am - 8:00 pm, all days',
-      services: [
-        { name: 'Electrician visit', price: 200, unit: 'per visit' }
-      ],
-      isNew: true
-    }
-  ];
+  /* No provider profiles at the start. A provider who registers gets one. */
+  const providers = [];
 
+  /* One admin account exists so the admin panel can be opened at #/admin.
+     It is not offered as a choice on the login page. */
   const users = [
-    { id: 'u-admin', name: 'Servicewallah Admin', email: 'admin@servicewallah.demo', password: 'admin123', role: 'admin', phone: '', area: 'Surat', joined: D(0) },
-    { id: 'u-customer', name: 'Demo Customer', email: 'aarav@servicewallah.demo', password: 'demo123', role: 'customer', phone: '', area: 'Adajan', joined: D(0) },
-    { id: 'u-provider', name: 'Demo Provider', email: 'imran@servicewallah.demo', password: 'demo123', role: 'provider', providerId: 'p-demo', phone: '', area: 'Adajan', joined: D(0) }
+    { id: 'u-admin', name: 'Servicewallah Admin', email: 'admin@servicewallah.demo', password: 'admin123', role: 'admin', phone: '', area: 'Surat', joined: D(0) }
   ];
 
   window.BHAROSA_SEED = {
