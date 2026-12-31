@@ -1,5 +1,5 @@
 /* ============================================================
-   Servicewallah — starting state
+   SevaSetu — starting state
    Empty on purpose. There are no demo providers, customers,
    reviews, requests or bookings here. Every profile, account
    and booking on the site was created by whoever used it, and
@@ -127,7 +127,7 @@
   /* One admin account exists so the admin panel can be opened at #/admin.
      It is not offered as a choice on the login page. */
   const users = [
-    { id: 'u-admin', name: 'Servicewallah Admin', email: 'admin@servicewallah.demo', password: 'admin123', role: 'admin', phone: '', area: 'Surat', joined: D(0) }
+    { id: 'u-admin', name: 'SevaSetu Admin', email: 'admin@sevasetu.demo', password: 'admin123', role: 'admin', phone: '', area: 'Surat', joined: D(0) }
   ];
 
   window.BHAROSA_SEED = {
